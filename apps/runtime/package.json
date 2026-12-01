@@ -11,9 +11,12 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.12.0",
+    "@libsql/client": "^0.18.0",
     "@livewire/graph-ir": "workspace:*",
     "@livewire/sandbox": "workspace:*",
-    "hono": "^4.4.5"
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.4.5",
+    "nanoid": "^6.0.2"
   },
   "devDependencies": {
     "@types/node": "^20.14.10",

@@ -1,0 +1,100 @@
+/**
+ * Database layer.
+ *
+ * Uses @libsql/client which works with:
+ *   - Local SQLite file (default: data/livewire.sqlite)
+ *   - Turso / libsql remote when LIBSQL_URL + LIBSQL_AUTH_TOKEN are set
+ *
+ * When DATABASE_URL starts with "libsql://" or "file:", it's used directly.
+ */
+
+import { createClient, type Client } from "@libsql/client";
+import { mkdir } from "fs/promises";
+import { dirname } from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// ---------------------------------------------------------------------------
+// Determine DB URL
+// ---------------------------------------------------------------------------
+
+function resolveDbUrl(): string {
+  const env = process.env["DATABASE_URL"] ?? process.env["LIBSQL_URL"];
+  if (env) return env;
+
+  // Default: file relative to process cwd (where the runtime is started from)
+  // apps/runtime/data/livewire.sqlite
+  return `file:data/livewire.sqlite`;
+}
+
+// ---------------------------------------------------------------------------
+// Singleton client
+// ---------------------------------------------------------------------------
+
+let _db: Client | null = null;
+
+export async function getDb(): Promise<Client> {
+  if (_db) return _db;
+
+  const url = resolveDbUrl();
+
+  // Ensure the data directory exists for file: URLs
+  if (url.startsWith("file:")) {
+    const filePath = url.replace(/^file:/, "");
+    // Resolve relative paths from cwd
+    const absPath = filePath.startsWith("/")
+      ? filePath
+      : `${process.cwd()}/${filePath}`;
+    await mkdir(dirname(absPath), { recursive: true }).catch(() => {});
+  }
+
+  _db = createClient({ url });
+  await runMigrations(_db);
+  return _db;
+}
+
+// ---------------------------------------------------------------------------
+// Migrations (idempotent DDL)
+// ---------------------------------------------------------------------------
+
+async function runMigrations(db: Client): Promise<void> {
+  // Documents
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS documents (
+      id          TEXT PRIMARY KEY,
+      name        TEXT NOT NULL,
+      graph_json  TEXT NOT NULL,
+      viewport    TEXT NOT NULL DEFAULT '{}',
+      params      TEXT NOT NULL DEFAULT '{}',
+      created_at  INTEGER NOT NULL,
+      updated_at  INTEGER NOT NULL
+    )
+  `);
+
+  // Runs
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS runs (
+      id          TEXT PRIMARY KEY,
+      doc_id      TEXT,
+      graph_json  TEXT NOT NULL,
+      payload     TEXT NOT NULL,
+      status      TEXT NOT NULL,
+      events_json TEXT NOT NULL DEFAULT '[]',
+      created_at  INTEGER NOT NULL
+    )
+  `);
+
+  // Published pages
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS published (
+      slug           TEXT PRIMARY KEY,
+      name           TEXT NOT NULL,
+      doc_id         TEXT,
+      graph_json     TEXT NOT NULL,
+      payload        TEXT NOT NULL,
+      allowed_params TEXT NOT NULL DEFAULT '[]',
+      created_at     INTEGER NOT NULL
+    )
+  `);
+}

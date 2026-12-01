@@ -7,6 +7,18 @@ import { executeGraph } from "../executor/executor.js";
 export const runsRouter = new Hono();
 
 // ---------------------------------------------------------------------------
+// GET /runs — list recent runs
+// ---------------------------------------------------------------------------
+runsRouter.get("/runs", async (c) => {
+  const { getDb } = await import("../db/index.js");
+  const db = await getDb();
+  const result = await db.execute(
+    "SELECT id, doc_id, status, created_at FROM runs ORDER BY created_at DESC LIMIT 50"
+  );
+  return c.json(result.rows);
+});
+
+// ---------------------------------------------------------------------------
 // POST /runs — create and start a run
 // ---------------------------------------------------------------------------
 runsRouter.post("/runs", async (c) => {
@@ -38,7 +50,7 @@ runsRouter.post("/runs", async (c) => {
     return c.json({ error: String(err) }, 400);
   }
 
-  const record = createRun(graph, payload);
+  const record = createRun(graph, payload, null);
 
   // Execute asynchronously — don't await
   void executeGraph(record);

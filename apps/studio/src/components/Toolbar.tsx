@@ -9,6 +9,10 @@ interface ToolbarProps {
   sandboxReason: string;
   onPlay: () => void;
   onReset: () => void;
+  onSave?: () => void;
+  onOpen?: () => void;
+  onPublish?: () => void;
+  docName?: string | null;
   error: string | null;
 }
 
@@ -18,6 +22,10 @@ export default function Toolbar({
   sandboxReason,
   onPlay,
   onReset,
+  onSave,
+  onOpen,
+  onPublish,
+  docName,
   error,
 }: ToolbarProps) {
   const isRunning = runStatus === "starting" || runStatus === "running";
@@ -37,12 +45,56 @@ export default function Toolbar({
       : "Sandbox: —";
 
   return (
-    <div className="flex items-center gap-3 px-4 py-2 border-b border-[#2a2d3a] bg-[#1a1d27] shrink-0">
+    <div className="flex items-center gap-2 px-4 py-2 border-b border-[#2a2d3a] bg-[#0d1117] shrink-0">
       {/* Logo */}
       <div className="flex items-center gap-2 mr-2">
         <span className="text-orange-400 font-bold text-lg tracking-tight">⚡ Livewire</span>
         <span className="text-zinc-600 text-xs font-mono">studio</span>
       </div>
+
+      {/* Document name */}
+      {docName && (
+        <span className="text-zinc-400 text-sm font-mono truncate max-w-[180px]" title={docName}>
+          {docName}
+        </span>
+      )}
+
+      <div className="flex-1" />
+
+      {/* Open */}
+      {onOpen && (
+        <button
+          onClick={onOpen}
+          className="text-zinc-400 hover:text-zinc-200 text-xs px-3 py-1.5 rounded
+                     border border-zinc-700 hover:border-zinc-500 transition-colors"
+        >
+          Open
+        </button>
+      )}
+
+      {/* Save */}
+      {onSave && (
+        <button
+          onClick={onSave}
+          className="text-zinc-400 hover:text-zinc-200 text-xs px-3 py-1.5 rounded
+                     border border-zinc-700 hover:border-zinc-500 transition-colors"
+        >
+          Save
+        </button>
+      )}
+
+      {/* Publish */}
+      {onPublish && (
+        <button
+          onClick={onPublish}
+          className="text-violet-400 hover:text-violet-200 text-xs px-3 py-1.5 rounded
+                     border border-violet-800 hover:border-violet-600 transition-colors"
+        >
+          Publish
+        </button>
+      )}
+
+      <div className="w-px h-5 bg-zinc-700" />
 
       {/* Play button */}
       <button
@@ -80,25 +132,23 @@ export default function Toolbar({
       </button>
 
       {/* Run status */}
-      <div className="flex items-center gap-1.5 ml-1">
-        <span
-          className={`text-xs font-mono px-2 py-0.5 rounded border ${
-            runStatus === "finished"
-              ? "bg-green-900 border-green-700 text-green-300"
-              : runStatus === "error"
-              ? "bg-red-900 border-red-700 text-red-300"
-              : runStatus === "running" || runStatus === "starting"
-              ? "bg-orange-900 border-orange-700 text-orange-300"
-              : "bg-zinc-800 border-zinc-700 text-zinc-500"
-          }`}
-        >
-          {runStatus}
-        </span>
-      </div>
+      <span
+        className={`text-xs font-mono px-2 py-0.5 rounded border ${
+          runStatus === "finished"
+            ? "bg-green-900 border-green-700 text-green-300"
+            : runStatus === "error"
+            ? "bg-red-900 border-red-700 text-red-300"
+            : runStatus === "running" || runStatus === "starting"
+            ? "bg-orange-900 border-orange-700 text-orange-300"
+            : "bg-zinc-800 border-zinc-700 text-zinc-500"
+        }`}
+      >
+        {runStatus}
+      </span>
 
       {/* Sandbox badge */}
       <div
-        className={`text-[11px] px-2 py-0.5 rounded border font-mono max-w-xs truncate ${sandboxBadge}`}
+        className={`text-[11px] px-2 py-0.5 rounded border font-mono max-w-[220px] truncate ${sandboxBadge}`}
         title={sandboxLabel}
       >
         {sandboxLabel}
@@ -106,7 +156,7 @@ export default function Toolbar({
 
       {/* Error message */}
       {error && (
-        <div className="text-red-400 text-xs ml-2 truncate max-w-sm" title={error}>
+        <div className="text-red-400 text-xs truncate max-w-xs" title={error}>
           ⚠ {error}
         </div>
       )}

@@ -2,71 +2,41 @@
 
 import { useCallback, useRef, useState } from "react";
 import {
-  ReactFlow,
-  Background,
-  Controls,
-  MiniMap,
   addEdge,
   useNodesState,
   useEdgesState,
-  BackgroundVariant,
+  type Node,
+  type Edge,
+  type Connection,
 } from "@xyflow/react";
-import type { Connection, Node, Edge } from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+
+import {
+  LivewireCanvas,
+  useRunOverlay,
+} from "@livewire/canvas-engine";
 
 import { makeDemoNodes, makeDemoEdges } from "@/lib/demoGraph";
 import { serializeGraph } from "@/lib/serialize";
-import CustomNode from "./CustomNode";
-import CustomEdge from "./CustomEdge";
+import {
+  createDocument,
+  updateDocument,
+  getDocument,
+  publishGraph,
+  getRuntimeUrl,
+} from "@/lib/api";
+
 import NodePalette from "./NodePalette";
 import NodeConfigPanel from "./NodeConfigPanel";
 import PayloadEditor from "./PayloadEditor";
 import EventLog, { type LogEntry } from "./EventLog";
 import Toolbar from "./Toolbar";
-
-const RUNTIME_URL = process.env["NEXT_PUBLIC_RUNTIME_URL"] ?? "http://localhost:8787";
-
-const nodeTypes = { livewireNode: CustomNode };
-const edgeTypes = { livewireEdge: CustomEdge };
+import SaveDocumentModal from "./SaveDocumentModal";
+import OpenDocumentModal from "./OpenDocumentModal";
+import PublishModal from "./PublishModal";
 
 type RunStatus = "idle" | "starting" | "running" | "finished" | "error";
 type SandboxStatus = "pending" | "ready" | "unavailable";
-
-interface NodeOverlay {
-  active: boolean;
-  completed: boolean;
-  hasError: boolean;
-  input?: unknown;
-  output?: unknown;
-}
-
-function mergeOverlay(
-  nodes: Node[],
-  overlays: Map<string, NodeOverlay>
-): Node[] {
-  return nodes.map((n) => {
-    const ov = overlays.get(n.id);
-    if (!ov) return n;
-    return {
-      ...n,
-      data: {
-        ...n.data,
-        active: ov.active,
-        completed: ov.completed,
-        hasError: ov.hasError,
-        input: ov.input,
-        output: ov.output,
-      },
-    };
-  });
-}
-
-function mergeEdgeFired(edges: Edge[], firedEdges: Set<string>): Edge[] {
-  return edges.map((e) => ({
-    ...e,
-    type: "livewireEdge",
-    data: { ...(e.data as object | undefined), fired: firedEdges.has(e.id) },
-  }));
-}
 
 export default function StudioShell() {
   const [nodes, setNodes, onNodesChange] = useNodesState(makeDemoNodes());
@@ -81,10 +51,22 @@ export default function StudioShell() {
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<LogEntry[]>([]);
 
-  const overlaysRef = useRef(new Map<string, NodeOverlay>());
-  const firedEdgesRef = useRef(new Set<string>());
+  // Document / publish state
+  const [docId, setDocId] = useState<string | null>(null);
+  const [docName, setDocName] = useState<string | null>(null);
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [showOpenModal, setShowOpenModal] = useState(false);
+  const [showPublishModal, setShowPublishModal] = useState(false);
+  const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
+
+  // Run overlay from canvas engine
+  const { applyEvent, nodeOverlays, edgeOverlays, runActive, reset: resetOverlay } =
+    useRunOverlay();
+
   const eventSourceRef = useRef<EventSource | null>(null);
   const nodeCounter = useRef(10);
+
+  const RUNTIME_URL = getRuntimeUrl();
 
   // ---------------------------------------------------------------------------
   // ReactFlow callbacks
@@ -144,7 +126,15 @@ export default function StudioShell() {
       setNodes((ns) =>
         ns.map((n) =>
           n.id === nodeId
-            ? { ...n, data: { ...n.data, config, label: (config["label"] as string | undefined) ?? n.data.label } }
+            ? {
+                ...n,
+                data: {
+                  ...n.data,
+                  config,
+                  label:
+                    (config["label"] as string | undefined) ?? (n.data as Record<string,unknown>)["label"],
+                },
+              }
             : n
         )
       );
@@ -157,24 +147,7 @@ export default function StudioShell() {
   // ---------------------------------------------------------------------------
 
   const resetVisualization = useCallback(() => {
-    overlaysRef.current.clear();
-    firedEdgesRef.current.clear();
-    setNodes((ns) =>
-      ns.map((n) => ({
-        ...n,
-        data: {
-          ...n.data,
-          active: false,
-          completed: false,
-          hasError: false,
-          input: undefined,
-          output: undefined,
-        },
-      }))
-    );
-    setEdges((es) =>
-      es.map((e) => ({ ...e, type: "livewireEdge", data: { ...(e.data as object | undefined), fired: false } }))
-    );
+    resetOverlay();
     setRunStatus("idle");
     setSandboxStatus("pending");
     setSandboxReason("");
@@ -184,10 +157,10 @@ export default function StudioShell() {
       eventSourceRef.current.close();
       eventSourceRef.current = null;
     }
-  }, [setNodes, setEdges]);
+  }, [resetOverlay]);
 
   // ---------------------------------------------------------------------------
-  // SSE event dispatch
+  // SSE event dispatch — routes to canvas engine overlay + event log
   // ---------------------------------------------------------------------------
 
   const dispatchRunEvent = useCallback(
@@ -200,68 +173,31 @@ export default function StudioShell() {
       };
       setEvents((prev) => [...prev, entry]);
 
+      // Hand off to canvas engine overlay
+      applyEvent(type, data);
+
+      // Also handle run-level status changes in shell
       switch (type) {
         case "run_started":
           setRunStatus("running");
           break;
-
         case "sandbox_ready":
           setSandboxStatus("ready");
           break;
-
         case "sandbox_unavailable":
           setSandboxStatus("unavailable");
           setSandboxReason(String(data["reason"] ?? ""));
           break;
-
-        case "node_entered": {
-          const nodeId = String(data["nodeId"] ?? "");
-          overlaysRef.current.set(nodeId, {
-            active: true,
-            completed: false,
-            hasError: false,
-            input: data["input"],
-            output: undefined,
-          });
-          setNodes((ns) => mergeOverlay(ns, overlaysRef.current));
-          break;
-        }
-
-        case "node_exited": {
-          const nodeId = String(data["nodeId"] ?? "");
-          const existing = overlaysRef.current.get(nodeId) ?? {
-            active: false,
-            completed: false,
-            hasError: false,
-          };
-          overlaysRef.current.set(nodeId, {
-            ...existing,
-            active: false,
-            completed: true,
-            output: data["output"],
-          });
-          setNodes((ns) => mergeOverlay(ns, overlaysRef.current));
-          break;
-        }
-
-        case "edge_fired": {
-          const edgeId = String(data["edgeId"] ?? "");
-          firedEdgesRef.current.add(edgeId);
-          setEdges((es) => mergeEdgeFired(es, firedEdgesRef.current));
-          break;
-        }
-
         case "run_finished":
           setRunStatus("finished");
           break;
-
         case "run_error":
           setRunStatus("error");
           setError(String(data["error"] ?? "Run failed"));
           break;
       }
     },
-    [setNodes, setEdges]
+    [applyEvent]
   );
 
   // ---------------------------------------------------------------------------
@@ -270,31 +206,12 @@ export default function StudioShell() {
 
   const handlePlay = useCallback(async () => {
     // Reset first
-    overlaysRef.current.clear();
-    firedEdgesRef.current.clear();
+    resetOverlay();
     setEvents([]);
     setError(null);
     setSandboxStatus("pending");
     setSandboxReason("");
     setRunStatus("starting");
-
-    // Clear node overlays
-    setNodes((ns) =>
-      ns.map((n) => ({
-        ...n,
-        data: {
-          ...n.data,
-          active: false,
-          completed: false,
-          hasError: false,
-          input: undefined,
-          output: undefined,
-        },
-      }))
-    );
-    setEdges((es) =>
-      es.map((e) => ({ ...e, type: "livewireEdge", data: { ...(e.data as object | undefined), fired: false } }))
-    );
 
     // Parse payload
     let parsedPayload: unknown;
@@ -306,22 +223,11 @@ export default function StudioShell() {
       return;
     }
 
-    // Serialize graph
-    // We read the current nodes/edges from state via a snapshot — use the ref trick
-    // by calling setNodes with identity and capturing the value
+    // Capture current nodes/edges
     let currentNodes: Node[] = [];
     let currentEdges: Edge[] = [];
-
-    setNodes((ns) => {
-      currentNodes = ns;
-      return ns;
-    });
-    setEdges((es) => {
-      currentEdges = es;
-      return es;
-    });
-
-    // Allow the state batch to settle
+    setNodes((ns) => { currentNodes = ns; return ns; });
+    setEdges((es) => { currentEdges = es; return es; });
     await new Promise<void>((r) => setTimeout(r, 0));
 
     const graph = serializeGraph(currentNodes, currentEdges);
@@ -355,15 +261,9 @@ export default function StudioShell() {
     eventSourceRef.current = es;
 
     const SSE_EVENTS = [
-      "run_started",
-      "sandbox_ready",
-      "sandbox_unavailable",
-      "node_entered",
-      "node_exited",
-      "edge_fired",
-      "log",
-      "run_finished",
-      "run_error",
+      "run_started", "sandbox_ready", "sandbox_unavailable",
+      "node_entered", "node_exited", "edge_fired",
+      "log", "run_finished", "run_error",
     ];
 
     for (const evtType of SSE_EVENTS) {
@@ -387,7 +287,98 @@ export default function StudioShell() {
       es.close();
       eventSourceRef.current = null;
     };
-  }, [payload, dispatchRunEvent, setNodes, setEdges]);
+  }, [payload, dispatchRunEvent, setNodes, setEdges, RUNTIME_URL, resetOverlay]);
+
+  // ---------------------------------------------------------------------------
+  // Save
+  // ---------------------------------------------------------------------------
+
+  const handleSave = useCallback(
+    async (name: string) => {
+      let currentNodes: Node[] = [];
+      let currentEdges: Edge[] = [];
+      setNodes((ns) => { currentNodes = ns; return ns; });
+      setEdges((es) => { currentEdges = es; return es; });
+      await new Promise<void>((r) => setTimeout(r, 0));
+
+      const graph = serializeGraph(currentNodes, currentEdges);
+
+      if (docId) {
+        await updateDocument(docId, { name, graph, params: payload });
+        setDocName(name);
+      } else {
+        const { docId: newId } = await createDocument({ name, graph, params: payload });
+        setDocId(newId);
+        setDocName(name);
+      }
+    },
+    [docId, payload, setNodes, setEdges]
+  );
+
+  // ---------------------------------------------------------------------------
+  // Open
+  // ---------------------------------------------------------------------------
+
+  const handleOpen = useCallback(
+    async (id: string) => {
+      const doc = await getDocument(id);
+      // Convert GraphIR nodes/edges to ReactFlow format
+      const rfNodes: Node[] = doc.graph.nodes.map((n) => ({
+        id: n.id,
+        type: "livewireNode",
+        position: { x: 100, y: 100 }, // positions not stored in IR, default
+        data: {
+          label: (n.config["label"] as string | undefined) ?? n.id,
+          nodeType: n.type,
+          config: n.config,
+        },
+      }));
+      const rfEdges: Edge[] = doc.graph.edges.map((e) => ({
+        id: e.id,
+        source: e.from,
+        target: e.to,
+        type: "livewireEdge",
+        label: e.when ?? "",
+        data: { when: e.when },
+      }));
+      setNodes(rfNodes);
+      setEdges(rfEdges);
+      setDocId(id);
+      setDocName(doc.name);
+      try {
+        setPayload(typeof doc.params === "string" ? doc.params : JSON.stringify(doc.params));
+      } catch {
+        setPayload("{}");
+      }
+      resetVisualization();
+    },
+    [setNodes, setEdges, resetVisualization]
+  );
+
+  // ---------------------------------------------------------------------------
+  // Publish
+  // ---------------------------------------------------------------------------
+
+  const handlePublish = useCallback(
+    async (name: string): Promise<{ slug: string; url: string }> => {
+      let currentNodes: Node[] = [];
+      let currentEdges: Edge[] = [];
+      setNodes((ns) => { currentNodes = ns; return ns; });
+      setEdges((es) => { currentEdges = es; return es; });
+      await new Promise<void>((r) => setTimeout(r, 0));
+
+      const graph = serializeGraph(currentNodes, currentEdges);
+      const result = await publishGraph({
+        name,
+        graph,
+        payload,
+        docId: docId ?? undefined,
+      });
+      setPublishedSlug(result.slug);
+      return result;
+    },
+    [payload, docId, setNodes, setEdges]
+  );
 
   // ---------------------------------------------------------------------------
   // Render
@@ -404,6 +395,10 @@ export default function StudioShell() {
         sandboxReason={sandboxReason}
         onPlay={() => void handlePlay()}
         onReset={resetVisualization}
+        onSave={() => setShowSaveModal(true)}
+        onOpen={() => setShowOpenModal(true)}
+        onPublish={() => setShowPublishModal(true)}
+        docName={docName}
         error={error}
       />
 
@@ -414,9 +409,9 @@ export default function StudioShell() {
 
         {/* Canvas + bottom panels */}
         <div className="flex flex-col flex-1 min-w-0">
-          {/* ReactFlow canvas */}
+          {/* Canvas */}
           <div className="flex-1 min-h-0">
-            <ReactFlow
+            <LivewireCanvas
               nodes={nodes}
               edges={edges}
               onNodesChange={onNodesChange}
@@ -424,32 +419,10 @@ export default function StudioShell() {
               onConnect={onConnect}
               onNodeClick={onNodeClick}
               onPaneClick={onPaneClick}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              fitView
-              fitViewOptions={{ padding: 0.3 }}
-              defaultEdgeOptions={{ type: "livewireEdge" }}
-            >
-              <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#2a2d3a" />
-              <Controls className="[&>button]:bg-zinc-800 [&>button]:border-zinc-700 [&>button]:text-zinc-300" />
-              <MiniMap
-                nodeColor={(n) => {
-                  const d = n.data as Record<string, unknown>;
-                  const t = d["nodeType"] as string;
-                  return t === "ingress"
-                    ? "#1e40af"
-                    : t === "branch"
-                    ? "#6b21a8"
-                    : t === "response"
-                    ? "#0f766e"
-                    : t === "code"
-                    ? "#713f12"
-                    : "#27272a";
-                }}
-                maskColor="rgba(0,0,0,0.6)"
-                className="bg-zinc-900 border-zinc-700"
-              />
-            </ReactFlow>
+              nodeOverlays={nodeOverlays}
+              edgeOverlays={edgeOverlays}
+              runActive={runActive}
+            />
           </div>
 
           {/* Payload editor */}
@@ -470,6 +443,29 @@ export default function StudioShell() {
           onUpdateConfig={handleUpdateConfig}
         />
       </div>
+
+      {/* Modals */}
+      {showSaveModal && (
+        <SaveDocumentModal
+          initialName={docName ?? ""}
+          onSave={handleSave}
+          onClose={() => setShowSaveModal(false)}
+        />
+      )}
+      {showOpenModal && (
+        <OpenDocumentModal
+          onOpen={handleOpen}
+          onClose={() => setShowOpenModal(false)}
+        />
+      )}
+      {showPublishModal && (
+        <PublishModal
+          slug={publishedSlug}
+          initialName={docName ?? ""}
+          onPublish={handlePublish}
+          onClose={() => { setShowPublishModal(false); setPublishedSlug(null); }}
+        />
+      )}
     </div>
   );
 }

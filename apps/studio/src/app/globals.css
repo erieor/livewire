@@ -53,6 +53,16 @@ body {
   stroke: var(--accent) !important;
 }
 
+/* Canvas engine keyframes */
+@keyframes lwPulse {
+  from { opacity: 0.4; transform: scale(0.85); }
+  to   { opacity: 1;   transform: scale(1.15); }
+}
+
+@keyframes lwDashScroll {
+  to { stroke-dashoffset: -28; }
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

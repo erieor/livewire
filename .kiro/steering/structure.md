@@ -12,23 +12,36 @@ livewire/
 │   ├── specs/
 │   │   ├── livewire-studio/    # Canvas surface feature spec
 │   │   ├── graph-ir-runtime/   # IR types + runtime execution spec
-│   │   └── sandbox-container/  # Docker SandboxDriver spec
+│   │   ├── sandbox-container/  # Docker SandboxDriver spec
+│   │   ├── canvas-engine/      # Custom visual canvas engine spec
+│   │   └── persist-and-publish/ # Persistence + publishable playable pages
 │   └── hooks/                  # Automated check hooks (JSON)
 ├── apps/
 │   ├── studio/                 # Next.js 15 app (canvas + SSE consumer)
 │   │   ├── src/app/            # App Router pages and layouts
-│   │   ├── src/components/     # Canvas, NodePanel, EventLog, PlayBar
-│   │   └── src/lib/            # Graph serializer, SSE client helpers
+│   │   │   └── p/[slug]/       # Playable published page
+│   │   ├── src/components/     # Canvas, NodePanel, EventLog, PlayBar, modals
+│   │   └── src/lib/            # Graph serializer, SSE client helpers, API client
 │   └── runtime/                # Hono Node.js server
 │       ├── src/index.ts        # Entry point, route registration
-│       ├── src/routes/         # /runs POST, /runs/:id/events GET
+│       ├── src/routes/         # /runs, /documents, /publish, /published, /h/:slug
 │       ├── src/executor/       # Graph executor (walks IR, fires events)
-│       └── src/store/          # In-memory run store
+│       ├── src/store/          # Hybrid in-memory + SQLite run store
+│       └── src/db/             # Drizzle schema, migrations, db init
 ├── packages/
 │   ├── graph-ir/               # Shared IR types, Zod schema, compile()
 │   │   └── src/index.ts
-│   └── sandbox/                # SandboxDriver interface + DockerDriver
-│       └── src/index.ts
+│   ├── sandbox/                # SandboxDriver interface + DockerDriver
+│   │   └── src/index.ts
+│   └── canvas-engine/          # Livewire visual canvas (nodes, edges, overlays)
+│       └── src/
+│           ├── LivewireCanvas.tsx
+│           ├── nodes/          # LivewireNode, nodeTypes registry
+│           ├── edges/          # LivewireEdge, edgeTypes registry
+│           ├── useRunOverlay.ts
+│           └── index.ts
+├── data/                       # Runtime local data (gitignored)
+│   └── livewire.sqlite
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 ├── package.json                # Root (private, scripts)
@@ -41,13 +54,14 @@ livewire/
 ## Conventions
 
 - Each `apps/*` and `packages/*` has its own `package.json` and `tsconfig.json` that extends `tsconfig.base.json`.
-- Package names follow `@livewire/<name>` (e.g. `@livewire/graph-ir`, `@livewire/sandbox`).
+- Package names follow `@livewire/<name>` (e.g. `@livewire/graph-ir`, `@livewire/sandbox`, `@livewire/canvas-engine`).
 - Internal packages are referenced via workspace protocol: `"@livewire/graph-ir": "workspace:*"`.
 - All TypeScript is compiled with `"strict": true`.
 - Runtime and studio are started independently (`pnpm --filter runtime dev`, `pnpm --filter studio dev`), or together via `pnpm dev` from root.
-- No circular dependencies between packages. Dependency direction: `sandbox` → none; `graph-ir` → none; `runtime` → both; `studio` → `graph-ir`.
+- No circular dependencies between packages. Dependency direction: `sandbox` → none; `graph-ir` → none; `canvas-engine` → `graph-ir`; `runtime` → `graph-ir`, `sandbox`; `studio` → `graph-ir`, `canvas-engine`.
 - Environment variables live in `.env` files at the app level, never committed (covered by `.gitignore`).
 - All source files use `.ts` or `.tsx`; no `.js` in `src/`.
+- Persistence: SQLite (`data/livewire.sqlite`) is the default on-disk store; Postgres is used when `DATABASE_URL` env var is set.
 
 ## File Naming
 
