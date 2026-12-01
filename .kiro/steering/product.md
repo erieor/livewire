@@ -1,0 +1,34 @@
+# Livewire — Product Steering
+
+## Vision
+
+Livewire is a developer studio where **the canvas is the runtime**. A developer draws a protocol, pipeline, or state machine — boxes, arrows, branches — and presses Play. The drawing itself executes on a real server-side runtime inside an isolated sandbox. The browser only visualizes the run (token flow, node values) via streaming events. The browser never executes the user graph.
+
+## Core Loop
+
+1. Developer opens the studio in a browser.
+2. Developer places nodes and edges on the canvas (or loads a demo graph).
+3. Developer optionally edits the trigger payload JSON.
+4. Developer presses **Play**.
+5. Studio serializes the graph into Graph IR and POSTs it to the runtime with the payload.
+6. Runtime creates a run, starts a sandbox container, and executes the graph server-side.
+7. Runtime streams events (SSE): `run_started`, `sandbox_ready` / `sandbox_unavailable`, `node_entered`, `edge_fired`, `node_exited`, `log`, `run_finished`.
+8. Studio visualizes: highlights active nodes, shows input/output values per node, marks fired edges.
+
+## Hard Non-Goals (do not implement, do not add)
+
+- No design-to-code, no wireframe-to-UI, no generating frontend pages or production UI code
+- No Remix-the-Web / capturing HTML/CSS from websites into frontend
+- No connector marketplace / thinner n8n
+- No paid E2B, Clerk, Convex, or paid model budgets
+- No .github/workflows CI files
+- No Auth.js / GitHub OAuth in this first milestone
+- No browser extension, no Yjs multiplayer, no vision/chat AI in this first milestone
+
+## Users
+
+Backend and platform engineers who want to reason about and test async pipelines, protocol handlers, and state machines visually without writing orchestration boilerplate.
+
+## Success Metric (Milestone 1)
+
+The 15-second Play path works end-to-end: draw (or load) a graph → Play → see nodes light up in sequence with real server-side execution events streaming back to the browser.

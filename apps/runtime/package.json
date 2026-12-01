@@ -1,0 +1,22 @@
+{
+  "name": "@livewire/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --experimental-specifier-resolution=node dist/index.js",
+    "build": "tsc --project tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --project tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.12.0",
+    "@livewire/graph-ir": "workspace:*",
+    "@livewire/sandbox": "workspace:*",
+    "hono": "^4.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "typescript": "^5.4.5"
+  }
+}

@@ -1,0 +1,28 @@
+version: "3.9"
+
+# Livewire docker-compose
+# This describes the services. For local development prefer `pnpm dev` from root.
+# For a containerised run: docker compose up --build
+
+services:
+  runtime:
+    build:
+      context: .
+      dockerfile: apps/runtime/Dockerfile
+    ports:
+      - "8787:8787"
+    environment:
+      PORT: "8787"
+    restart: unless-stopped
+
+  studio:
+    build:
+      context: .
+      dockerfile: apps/studio/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_RUNTIME_URL: "http://localhost:8787"
+    depends_on:
+      - runtime
+    restart: unless-stopped

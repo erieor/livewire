@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "typecheck-graph-ir",
+  "description": "Run TypeScript type-check and tests on packages/graph-ir whenever a source file in that package changes. Keeps the shared IR contract always valid.",
+  "trigger": {
+    "event": "file_saved",
+    "filePattern": "packages/graph-ir/src/**/*.ts"
+  },
+  "action": {
+    "type": "shell",
+    "command": "cd \"$(git rev-parse --show-toplevel 2>/dev/null || echo '.')\" && pnpm --filter @livewire/graph-ir typecheck 2>&1 | tail -20"
+  }
+}

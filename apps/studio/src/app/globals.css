@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ReactFlow baseline */
+@import "@xyflow/react/dist/style.css";
+
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --border: #2a2d3a;
+  --accent: #f97316;
+  --accent-dim: #7c3100;
+  --text: #e2e8f0;
+  --text-dim: #64748b;
+  --green: #22c55e;
+  --red: #ef4444;
+  --yellow: #eab308;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Inter", system-ui, sans-serif;
+  height: 100%;
+  margin: 0;
+}
+
+.react-flow__background {
+  background-color: var(--bg) !important;
+}
+
+.react-flow__node {
+  font-size: 12px;
+}
+
+/* Animated fired edge */
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.edge-fired path {
+  stroke: var(--accent) !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 6 4;
+  animation: dash-flow 0.4s linear infinite;
+}
+
+.edge-fired .react-flow__edge-path {
+  stroke: var(--accent) !important;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}

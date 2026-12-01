@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "check-gitignore-kiro",
+  "description": "Fail if .kiro is listed in .gitignore. The .kiro directory contains project steering and specs that must be committed.",
+  "trigger": {
+    "event": "file_saved",
+    "filePattern": ".gitignore"
+  },
+  "action": {
+    "type": "shell",
+    "command": "if grep -qE '^[[:space:]]*\\.kiro([[:space:]]|$|/)' .gitignore 2>/dev/null; then echo 'ERROR: .kiro is listed in .gitignore. Remove it — .kiro must be committed to the repository.'; exit 1; else echo 'OK: .kiro is not ignored.'; fi"
+  }
+}
