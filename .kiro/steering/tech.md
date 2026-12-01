@@ -7,12 +7,14 @@
 | Monorepo | pnpm workspaces | Root `pnpm-workspace.yaml` |
 | Studio | Next.js 15 + TypeScript + Tailwind CSS | `apps/studio` |
 | Runtime | Hono on Node.js | `apps/runtime`, port 8787 |
+| Sync | y-websocket + ws on Node.js | `apps/sync`, port 8788; Yjs CRDT multiplayer |
 | Graph IR | Shared TypeScript package | `packages/graph-ir` |
 | Sandbox | Shared TypeScript package | `packages/sandbox` |
 | Canvas Engine | `@livewire/canvas-engine` | `packages/canvas-engine`, custom visual layer on @xyflow/react |
 | Container | Docker (SandboxDriver) | Graceful `sandbox_unavailable` if Docker absent |
 | Streaming | Server-Sent Events (SSE) | Native fetch EventSource in studio |
-| Persistence | Drizzle ORM + better-sqlite3 | SQLite default; Postgres when DATABASE_URL is set |
+| Realtime collab | Yjs CRDT + WebSocket | `y-websocket` server in `apps/sync`; `yjs` + `y-websocket` client in studio |
+| Persistence | @libsql/client + better-sqlite3 | SQLite default (`data/livewire.sqlite`, `data/sync.sqlite`); libsql remote when LIBSQL_URL is set |
 
 ## Key Constraints
 
@@ -28,6 +30,7 @@
 
 - Studio: `http://localhost:3000`
 - Runtime: `http://localhost:8787`
+- Sync: `ws://localhost:8788`
 
 ## Package boundaries
 
@@ -35,9 +38,19 @@
 packages/graph-ir      — GraphIR type, validation, compile from studio document
 packages/sandbox       — SandboxDriver interface + DockerDriver implementation
 packages/canvas-engine — Livewire visual canvas: nodes, edges, overlays, useRunOverlay
-apps/studio            — Next.js canvas surface, SSE consumer, save/open/publish UI
+apps/studio            — Next.js canvas surface, SSE consumer, save/open/publish UI, collab client
 apps/runtime           — Hono server, run manager, graph executor, SSE producer, DB
+apps/sync              — y-websocket server, Yjs room persistence (SQLite), presence relay
 ```
+
+## Realtime collaboration model
+
+1. Studio connects `WebsocketProvider` to `ws://localhost:8788/doc:{docId}` when a document is open.
+2. Canvas nodes and edges are stored in a shared `Y.Doc` as `Y.Map` entries.
+3. `y-websocket` server in `apps/sync` relays CRDT updates between all peers in the room.
+4. Yjs Awareness carries pointer position and display name; studio renders peer cursors.
+5. Sync service persists `Y.encodeStateAsUpdate(doc)` to `data/sync.sqlite` after every update.
+6. If the sync service is unreachable, studio continues editing locally and reconnects automatically.
 
 ## Runtime execution model
 
@@ -67,7 +80,9 @@ apps/runtime           — Hono server, run manager, graph executor, SSE produce
 - `zod` — IR validation
 - `@xyflow/react` — canvas substrate (pan/zoom, routing, hit-testing only)
 - `tailwindcss` — styling
-- `drizzle-orm` — ORM for SQLite and Postgres
-- `better-sqlite3` — SQLite driver for local dev
+- `@libsql/client` — SQLite driver (local file + libsql remote)
 - `nanoid` — slug generation
+- `yjs` — CRDT engine for realtime collaboration
+- `y-websocket` — WebSocket provider (client) and server utilities
+- `ws` — WebSocket server used by `apps/sync`
 - No paid APIs, no paid hosted services

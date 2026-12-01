@@ -14,6 +14,8 @@ interface ToolbarProps {
   onPublish?: () => void;
   docName?: string | null;
   error: string | null;
+  collabConnected?: boolean;
+  collabActive?: boolean;
 }
 
 export default function Toolbar({
@@ -27,6 +29,8 @@ export default function Toolbar({
   onPublish,
   docName,
   error,
+  collabConnected,
+  collabActive,
 }: ToolbarProps) {
   const isRunning = runStatus === "starting" || runStatus === "running";
 
@@ -158,6 +162,20 @@ export default function Toolbar({
       {error && (
         <div className="text-red-400 text-xs truncate max-w-xs" title={error}>
           ⚠ {error}
+        </div>
+      )}
+
+      {/* Collab badge — only show when a document is open */}
+      {collabActive && (
+        <div
+          className={`text-[11px] px-2 py-0.5 rounded border font-mono ${
+            collabConnected
+              ? "bg-blue-900 border-blue-600 text-blue-300"
+              : "bg-zinc-800 border-zinc-600 text-zinc-500"
+          }`}
+          title={collabConnected ? "Realtime collab: connected" : "Realtime collab: offline (sync service unreachable)"}
+        >
+          {collabConnected ? "● collab" : "○ collab: offline"}
         </div>
       )}
     </div>

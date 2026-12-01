@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "description": "Developer studio where the canvas is the runtime",
   "scripts": {
-    "dev": "concurrently -n runtime,studio -c cyan,magenta \"pnpm --filter @livewire/runtime dev\" \"pnpm --filter @livewire/studio dev\"",
-    "build": "pnpm --filter @livewire/graph-ir build && pnpm --filter @livewire/sandbox build && pnpm --filter @livewire/runtime build && pnpm --filter @livewire/studio build",
+    "dev": "concurrently -n sync,runtime,studio -c blue,cyan,magenta \"pnpm --filter @livewire/sync dev\" \"pnpm --filter @livewire/runtime dev\" \"pnpm --filter @livewire/studio dev\"",
+    "build": "pnpm --filter @livewire/graph-ir build && pnpm --filter @livewire/sandbox build && pnpm --filter @livewire/runtime build && pnpm --filter @livewire/sync build && pnpm --filter @livewire/studio build",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint"
   },

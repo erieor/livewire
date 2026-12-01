@@ -14,20 +14,24 @@ livewire/
 │   │   ├── graph-ir-runtime/   # IR types + runtime execution spec
 │   │   ├── sandbox-container/  # Docker SandboxDriver spec
 │   │   ├── canvas-engine/      # Custom visual canvas engine spec
-│   │   └── persist-and-publish/ # Persistence + publishable playable pages
+│   │   ├── persist-and-publish/ # Persistence + publishable playable pages
+│   │   └── realtime-collab/    # Yjs multiplayer collab spec
 │   └── hooks/                  # Automated check hooks (JSON)
 ├── apps/
 │   ├── studio/                 # Next.js 15 app (canvas + SSE consumer)
 │   │   ├── src/app/            # App Router pages and layouts
 │   │   │   └── p/[slug]/       # Playable published page
-│   │   ├── src/components/     # Canvas, NodePanel, EventLog, PlayBar, modals
-│   │   └── src/lib/            # Graph serializer, SSE client helpers, API client
-│   └── runtime/                # Hono Node.js server
-│       ├── src/index.ts        # Entry point, route registration
-│       ├── src/routes/         # /runs, /documents, /publish, /published, /h/:slug
-│       ├── src/executor/       # Graph executor (walks IR, fires events)
-│       ├── src/store/          # Hybrid in-memory + SQLite run store
-│       └── src/db/             # Drizzle schema, migrations, db init
+│   │   ├── src/components/     # Canvas, NodePanel, EventLog, PlayBar, CollabCursors, modals
+│   │   └── src/lib/            # Graph serializer, SSE client helpers, API client, collab hooks
+│   ├── runtime/                # Hono Node.js server
+│   │   ├── src/index.ts        # Entry point, route registration
+│   │   ├── src/routes/         # /runs, /documents, /publish, /published, /h/:slug
+│   │   ├── src/executor/       # Graph executor (walks IR, fires events)
+│   │   ├── src/store/          # Hybrid in-memory + SQLite run store
+│   │   └── src/db/             # libsql client, migrations
+│   └── sync/                   # y-websocket server + Yjs persistence
+│       ├── src/index.ts        # Entry point: HTTP + WebSocket server on port 8788
+│       └── src/db.ts           # libsql client, sync_rooms table, loadRoom/saveRoom
 ├── packages/
 │   ├── graph-ir/               # Shared IR types, Zod schema, compile()
 │   │   └── src/index.ts
@@ -41,7 +45,8 @@ livewire/
 │           ├── useRunOverlay.ts
 │           └── index.ts
 ├── data/                       # Runtime local data (gitignored)
-│   └── livewire.sqlite
+│   ├── livewire.sqlite         # Runtime documents, runs, published pages
+│   └── sync.sqlite             # Yjs room state (sync service)
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 ├── package.json                # Root (private, scripts)
@@ -58,10 +63,10 @@ livewire/
 - Internal packages are referenced via workspace protocol: `"@livewire/graph-ir": "workspace:*"`.
 - All TypeScript is compiled with `"strict": true`.
 - Runtime and studio are started independently (`pnpm --filter runtime dev`, `pnpm --filter studio dev`), or together via `pnpm dev` from root.
-- No circular dependencies between packages. Dependency direction: `sandbox` → none; `graph-ir` → none; `canvas-engine` → `graph-ir`; `runtime` → `graph-ir`, `sandbox`; `studio` → `graph-ir`, `canvas-engine`.
+- No circular dependencies between packages. Dependency direction: `sandbox` → none; `graph-ir` → none; `canvas-engine` → `graph-ir`; `runtime` → `graph-ir`, `sandbox`; `studio` → `graph-ir`, `canvas-engine`; `sync` → none.
 - Environment variables live in `.env` files at the app level, never committed (covered by `.gitignore`).
 - All source files use `.ts` or `.tsx`; no `.js` in `src/`.
-- Persistence: SQLite (`data/livewire.sqlite`) is the default on-disk store; Postgres is used when `DATABASE_URL` env var is set.
+- Persistence: SQLite (`data/livewire.sqlite`) is the default on-disk store for the runtime. The sync service uses `data/sync.sqlite`. Both are gitignored.
 
 ## File Naming
 

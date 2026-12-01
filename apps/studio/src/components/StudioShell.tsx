@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addEdge,
   useNodesState,
@@ -25,6 +25,8 @@ import {
   publishGraph,
   getRuntimeUrl,
 } from "@/lib/api";
+import { useCollabProvider } from "@/lib/useCollabProvider";
+import { useCollabCanvas } from "@/lib/useCollabCanvas";
 
 import NodePalette from "./NodePalette";
 import NodeConfigPanel from "./NodeConfigPanel";
@@ -34,6 +36,7 @@ import Toolbar from "./Toolbar";
 import SaveDocumentModal from "./SaveDocumentModal";
 import OpenDocumentModal from "./OpenDocumentModal";
 import PublishModal from "./PublishModal";
+import CollabCursors from "./CollabCursors";
 
 type RunStatus = "idle" | "starting" | "running" | "finished" | "error";
 type SandboxStatus = "pending" | "ready" | "unavailable";
@@ -62,6 +65,75 @@ export default function StudioShell() {
   // Run overlay from canvas engine
   const { applyEvent, nodeOverlays, edgeOverlays, runActive, reset: resetOverlay } =
     useRunOverlay();
+
+  // ---------------------------------------------------------------------------
+  // Realtime collab
+  // ---------------------------------------------------------------------------
+
+  const collab = useCollabProvider(docId);
+  const ydoc = collab?.ydoc ?? null;
+  const awareness = collab?.provider.awareness ?? null;
+  const collabConnected = collab?.connected ?? false;
+
+  const { onNodesChangeSynced, onEdgesChangeSynced } = useCollabCanvas(
+    ydoc,
+    nodes,
+    setNodes,
+    edges,
+    setEdges
+  );
+
+  // Push local cursor position and display name via Awareness
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const guestName = useRef(`Guest ${Math.floor(Math.random() * 9000) + 1000}`);
+
+  useEffect(() => {
+    if (!awareness) return;
+    awareness.setLocalStateField("name", docName ?? guestName.current);
+  }, [awareness, docName]);
+
+  const handleCanvasMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!awareness || !canvasRef.current) return;
+      const rect = canvasRef.current.getBoundingClientRect();
+      awareness.setLocalStateField("x", e.clientX - rect.left);
+      awareness.setLocalStateField("y", e.clientY - rect.top);
+    },
+    [awareness]
+  );
+
+  // ---------------------------------------------------------------------------
+  // Sync nodes/edges to Yjs after every local change
+  // ---------------------------------------------------------------------------
+
+  // After nodes change, push to Yjs
+  const handleNodesChange = useCallback(
+    (changes: Parameters<typeof onNodesChange>[0]) => {
+      onNodesChange(changes);
+    },
+    [onNodesChange]
+  );
+
+  // After edges change, push to Yjs
+  const handleEdgesChange = useCallback(
+    (changes: Parameters<typeof onEdgesChange>[0]) => {
+      onEdgesChange(changes);
+    },
+    [onEdgesChange]
+  );
+
+  // Sync to Yjs whenever nodes/edges change (local changes)
+  useEffect(() => {
+    onNodesChangeSynced(nodes);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodes, onNodesChangeSynced]);
+
+  useEffect(() => {
+    onEdgesChangeSynced(edges);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edges, onEdgesChangeSynced]);
+
+  // ---------------------------------------------------------------------------
 
   const eventSourceRef = useRef<EventSource | null>(null);
   const nodeCounter = useRef(10);
@@ -400,6 +472,8 @@ export default function StudioShell() {
         onPublish={() => setShowPublishModal(true)}
         docName={docName}
         error={error}
+        collabConnected={collabConnected}
+        collabActive={docId !== null}
       />
 
       {/* Main area */}
@@ -410,18 +484,27 @@ export default function StudioShell() {
         {/* Canvas + bottom panels */}
         <div className="flex flex-col flex-1 min-w-0">
           {/* Canvas */}
-          <div className="flex-1 min-h-0">
+          <div
+            className="flex-1 min-h-0 relative"
+            ref={canvasRef}
+            onMouseMove={handleCanvasMouseMove}
+          >
             <LivewireCanvas
               nodes={nodes}
               edges={edges}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
+              onNodesChange={handleNodesChange}
+              onEdgesChange={handleEdgesChange}
               onConnect={onConnect}
               onNodeClick={onNodeClick}
               onPaneClick={onPaneClick}
               nodeOverlays={nodeOverlays}
               edgeOverlays={edgeOverlays}
               runActive={runActive}
+            />
+            {/* Collab peer cursors */}
+            <CollabCursors
+              awareness={awareness}
+              localClientId={ydoc?.clientID ?? null}
             />
           </div>
 
