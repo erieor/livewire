@@ -23,7 +23,10 @@ livewire/
 │   │   ├── fork-published/     # Fork a published page into an editable document
 │   │   ├── collab-invites/     # Owner/editor/viewer invites by GitHub account (auth on only)
 │   │   ├── document-revisions/ # Snapshots on save/publish, list + restore
-│   │   └── document-secrets/   # Encrypted per-document secrets (off without LIVEWIRE_MASTER_KEY)
+│   │   ├── document-secrets/   # Encrypted per-document secrets (off without LIVEWIRE_MASTER_KEY)
+│   │   ├── sync-roles/         # Yjs room role enforcement (auth on only)
+│   │   ├── document-claim/     # Claim an unowned document (auth on only)
+│   │   └── run-recovery/       # Mark in-flight runs interrupted on runtime restart
 │   └── hooks/                  # Automated check hooks (JSON)
 ├── apps/
 │   ├── studio/                 # Next.js 15 app (canvas + SSE consumer)
@@ -33,7 +36,7 @@ livewire/
 │   │   └── src/lib/            # Graph serializer, SSE client helpers, API client, collab hooks
 │   ├── runtime/                # Hono Node.js server
 │   │   ├── src/index.ts        # Entry point, route registration
-│   │   ├── src/routes/         # /runs, /documents (+revisions), /publish, /published (+fork), /h/:slug, collaborators, secrets
+│   │   ├── src/routes/         # /runs, /documents (+revisions), /publish, /published (+fork), /h/:slug, collaborators, access (+claim), secrets
 │   │   ├── src/auth/           # authz.ts (roles, actor tokens), guard.ts (guardDoc; no-op while auth is off)
 │   │   ├── src/secrets/        # crypto.ts (AES-256-GCM), secretsStore.ts (DB, redaction)
 │   │   ├── src/executor/       # executor (DAG tokens + state machine), nodeHandlers, ssrf, control, resume, params, templating
@@ -41,6 +44,7 @@ livewire/
 │   │   └── src/db/             # libsql client, migrations
 │   └── sync/                   # y-websocket server + Yjs persistence
 │       ├── src/index.ts        # Entry point: HTTP + WebSocket server on port 8788
+│       ├── src/access.ts       # optional role gate: token verify, runtime role lookup, viewer read-only
 │       └── src/db.ts           # libsql client, sync_rooms table, loadRoom/saveRoom
 ├── extensions/
 │   └── traffic-capture/        # MV3 DevTools panel (manifest.json, panel.html, src/panel.ts)

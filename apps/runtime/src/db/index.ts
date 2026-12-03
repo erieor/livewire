@@ -124,7 +124,13 @@ async function runMigrations(db: Client): Promise<void> {
   );
 
   // Document ownership + fork provenance (added after v1; ALTER is not idempotent)
-  for (const col of ["owner_id TEXT", "owner_login TEXT", "forked_from TEXT"]) {
+  for (const col of [
+    "owner_id TEXT",
+    "owner_login TEXT",
+    "forked_from TEXT",
+    // JSON array of param names: the play-parameter whitelist carried by a fork / used by publish.
+    "allowed_params TEXT NOT NULL DEFAULT '[]'",
+  ]) {
     try {
       await db.execute(`ALTER TABLE documents ADD COLUMN ${col}`);
     } catch {

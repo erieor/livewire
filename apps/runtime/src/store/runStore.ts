@@ -19,6 +19,7 @@ export type RunEventType =
   | "run_resumed"
   | "run_step"
   | "run_cancelled"
+  | "run_interrupted"
   | "run_finished"
   | "run_error";
 
@@ -27,6 +28,7 @@ export const TERMINAL_EVENTS: ReadonlySet<string> = new Set([
   "run_finished",
   "run_error",
   "run_cancelled",
+  "run_interrupted",
 ]);
 
 export interface RunEvent {
@@ -46,9 +48,10 @@ export type RunStatus =
   | "paused"
   | "finished"
   | "error"
-  | "cancelled";
+  | "cancelled"
+  | "interrupted";
 
-export const TERMINAL_STATUSES: ReadonlySet<string> = new Set(["finished", "error", "cancelled"]);
+export const TERMINAL_STATUSES: ReadonlySet<string> = new Set(["finished", "error", "cancelled", "interrupted"]);
 
 export interface RunRecord {
   runId: string;
@@ -155,6 +158,52 @@ export function subscribe(
 ): () => void {
   record.subscribers.add(handler);
   return () => record.subscribers.delete(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Startup: interrupted-run recovery
+// ---------------------------------------------------------------------------
+
+/**
+ * Runs execute in the runtime process. If it dies, any run still `pending`,
+ * `running` or `paused` in SQLite can never finish. On startup (before the
+ * server accepts requests) mark each one `interrupted`, append a
+ * `run_interrupted` event, and keep the prior events readable. This is a
+ * clear terminal state, not a resume.
+ * Returns the number of runs that were marked.
+ */
+export async function recoverInterruptedRuns(): Promise<number> {
+  const db = await getDb();
+  const result = await db.execute(
+    "SELECT id, status, events_json FROM runs WHERE status IN ('pending','running','paused')"
+  );
+  let n = 0;
+  for (const rawRow of result.rows) {
+    const row = rawRow as Record<string, unknown>;
+    let events: RunEvent[] = [];
+    try {
+      events = JSON.parse(String(row["events_json"])) as RunEvent[];
+    } catch {
+      events = [];
+    }
+    const runId = String(row["id"]);
+    events.push({
+      type: "run_interrupted",
+      runId,
+      timestamp: new Date().toISOString(),
+      data: {
+        reason: "runtime_restart",
+        previousStatus: String(row["status"]),
+        message: "The runtime process restarted while this run was in flight. It was not resumed.",
+      },
+    });
+    await db.execute({
+      sql: "UPDATE runs SET status = 'interrupted', events_json = ? WHERE id = ? AND status IN ('pending','running','paused')",
+      args: [JSON.stringify(events), runId],
+    });
+    n++;
+  }
+  return n;
 }
 
 // ---------------------------------------------------------------------------

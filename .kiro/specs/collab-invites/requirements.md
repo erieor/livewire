@@ -24,5 +24,5 @@ The runtime trusts only an `Authorization: Bearer <token>` actor token signed wi
 ### REQ-CI6: Enforcement when auth is on
 Owned documents: `GET` needs read; `PUT`, revisions restore, secrets, publish with `docId`, and `POST /runs` with `docId` need write. `POST /documents` and fork need a signed-in actor. `GET /documents` lists only unowned, owned-by-me and shared-with-me documents.
 
-### REQ-CI7: Out of scope
-Yjs sync (`apps/sync`) does not check roles yet, so a viewer who knows a doc id can still connect to its room. Not claimed as protected.
+### REQ-CI7: Yjs rooms and claim
+Role checks in `apps/sync` are specified in `.kiro/specs/sync-roles/` (viewers read-only, uninvited users refused, open while auth is off). Claiming an unowned document is specified in `.kiro/specs/document-claim/`.

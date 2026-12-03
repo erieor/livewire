@@ -7,8 +7,9 @@ import { runsRouter } from "./routes/runs.js";
 import { documentsRouter } from "./routes/documents.js";
 import { publishRouter } from "./routes/publish.js";
 import { collaboratorsRouter } from "./routes/collaborators.js";
+import { accessRouter } from "./routes/access.js";
 import { secretsRouter } from "./routes/secrets.js";
-import { loadRecentRunsFromDb } from "./store/runStore.js";
+import { loadRecentRunsFromDb, recoverInterruptedRuns } from "./store/runStore.js";
 
 const app = new Hono();
 
@@ -40,6 +41,7 @@ app.route("/", runsRouter);
 app.route("/", documentsRouter);
 app.route("/", publishRouter);
 app.route("/", collaboratorsRouter);
+app.route("/", accessRouter);
 app.route("/", secretsRouter);
 
 // ---------------------------------------------------------------------------
@@ -48,12 +50,16 @@ app.route("/", secretsRouter);
 
 const PORT = Number(process.env["PORT"] ?? 8787);
 
-// Load persisted runs before accepting requests
-loadRecentRunsFromDb().then(() => {
+// Mark in-flight runs from a previous process as interrupted, then load recent runs,
+// all before accepting requests.
+try {
+  const n = await recoverInterruptedRuns();
+  if (n > 0) console.log(`⚠ Marked ${n} in-flight run(s) as interrupted`);
+  await loadRecentRunsFromDb();
   console.log("✅ Loaded recent runs from DB");
-}).catch((err) => {
-  console.warn("⚠ Could not load runs from DB:", err);
-});
+} catch (err) {
+  console.warn("⚠ Could not recover/load runs from DB:", err);
+}
 
 serve({ fetch: app.fetch, port: PORT }, (info) => {
   console.log(`\n🔌 Livewire runtime listening on http://localhost:${info.port}\n`);

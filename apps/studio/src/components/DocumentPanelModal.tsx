@@ -6,6 +6,9 @@ import {
   inviteCollaborator,
   isAuthOn,
   listCollaborators,
+  getDocAccess,
+  claimDocument,
+  type DocAccess,
   listRevisions,
   listSecretNames,
   putSecret,
@@ -39,6 +42,7 @@ export default function DocumentPanelModal({ docId, onRestored, onClose }: Props
   // Collaborators
   const [authOn, setAuthOn] = useState<boolean | null>(null);
   const [collabs, setCollabs] = useState<CollaboratorItem[]>([]);
+  const [access, setAccess] = useState<DocAccess | null>(null);
   const [who, setWho] = useState("");
   const [role, setRole] = useState<"editor" | "viewer">("editor");
 
@@ -58,7 +62,10 @@ export default function DocumentPanelModal({ docId, onRestored, onClose }: Props
     if (st.enabled) await run(async () => setNames(await listSecretNames(docId)));
     const a = await isAuthOn();
     setAuthOn(a);
-    if (a) await run(async () => setCollabs(await listCollaborators(docId)));
+    if (a) {
+      await run(async () => setAccess(await getDocAccess(docId)));
+      await run(async () => setCollabs(await listCollaborators(docId)));
+    }
   }, [docId, run]);
 
   useEffect(() => {
@@ -112,6 +119,21 @@ export default function DocumentPanelModal({ docId, onRestored, onClose }: Props
             ))}
           </ul>
         </section>
+
+        {authOn && access?.claimable && (
+          <section>
+            <h3 className="text-zinc-300 text-sm font-medium mb-2">Ownership</h3>
+            <p className="text-zinc-500 text-xs mb-2">
+              This document has no owner (it was saved while sign-in was off). Claim it to become the owner and invite collaborators.
+            </p>
+            <button
+              className={btn}
+              onClick={() => run(async () => { await claimDocument(docId); await loadAll(); })}
+            >
+              Claim this document
+            </button>
+          </section>
+        )}
 
         <section>
           <h3 className="text-zinc-300 text-sm font-medium mb-2">Secrets</h3>

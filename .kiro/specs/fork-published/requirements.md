@@ -4,12 +4,13 @@
 A visitor of a playable page (`/p/:slug`) can copy its graph into a new, editable saved document.
 
 ### REQ-FP1: Fork API
-`POST /published/:slug/fork` creates a document from the published row and returns `201 { docId, name, forkedFrom }`. Unknown slug returns `404`.
+`POST /published/:slug/fork` creates a document from the published row and returns `201 { docId, name, forkedFrom, allowedParams }`. Unknown slug returns `404`.
 
 ### REQ-FP2: What is copied
 - The published graph (re-validated with `compileGraph`).
 - The default payload, stored in the document's `params` field (where the studio keeps the trigger payload JSON).
-- Not copied: `allowedParams` (a publish-time choice the new owner makes again), secrets, state/table data, collaborators.
+- The published `allowedParams` whitelist, stored in `documents.allowed_params` (JSON string array).
+- Not copied: secrets, state/table data, collaborators.
 - The name is `"<published name> (fork)"`. The document records `forked_from = slug`.
 
 ### REQ-FP3: Auth off
@@ -23,3 +24,6 @@ The playable page shows a **Fork** button. On success it navigates to `/?doc=<do
 
 ### REQ-FP6: No leak
 The public `GET /published/:slug` response no longer includes the source `docId`.
+
+### REQ-FP7: Whitelist kept after fork
+`GET /documents/:id` returns `allowedParams`. `PUT /documents/:id` accepts `allowedParams` to change it. `POST /publish` with a `docId` and **no** `allowedParams` field uses the document's stored list; an explicit `allowedParams` (including `[]`) in the request still wins. The studio's Publish does not send the field, so a fork republished from the studio keeps its whitelist.

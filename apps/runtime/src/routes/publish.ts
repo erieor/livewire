@@ -14,6 +14,16 @@ const nanoid = customAlphabet("abcdefghijklmnopqrstuvwxyz0123456789", 8);
 
 export const publishRouter = new Hono();
 
+/** Parse a stored JSON string array; anything malformed becomes []. */
+export function parseAllowed(raw: unknown): string[] {
+  try {
+    const v = JSON.parse(String(raw ?? "[]")) as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 // ---------------------------------------------------------------------------
 // POST /publish — publish a graph with a shareable slug
 // ---------------------------------------------------------------------------
@@ -30,8 +40,8 @@ publishRouter.post("/publish", async (c) => {
   const name = typeof b["name"] === "string" ? b["name"] : "Untitled";
   const payload =
     typeof b["payload"] === "string" ? b["payload"] : JSON.stringify(b["payload"] ?? {});
-  const allowedParams = Array.isArray(b["allowedParams"])
-    ? b["allowedParams"].filter((x) => typeof x === "string")
+  let allowedParams: string[] = Array.isArray(b["allowedParams"])
+    ? b["allowedParams"].filter((x): x is string => typeof x === "string")
     : [];
   const docId = typeof b["docId"] === "string" ? b["docId"] : null;
 
@@ -49,6 +59,12 @@ publishRouter.post("/publish", async (c) => {
   const slug = nanoid();
   const now = Date.now();
   const db = await getDb();
+
+  // No explicit list in the request: keep the whitelist stored on the document (e.g. from a fork).
+  if (docId && !Array.isArray(b["allowedParams"])) {
+    const d = await db.execute({ sql: "SELECT allowed_params FROM documents WHERE id = ?", args: [docId] });
+    if (d.rows[0]) allowedParams = parseAllowed(d.rows[0]["allowed_params"]);
+  }
 
   await db.execute({
     sql: `INSERT INTO published (slug, name, doc_id, graph_json, payload, allowed_params, created_at)
@@ -129,17 +145,18 @@ publishRouter.post("/published/:slug/fork", async (c) => {
   }
 
   // The document's `params` field holds the trigger payload JSON (as the studio saves it).
-  // allowedParams is a publish-time setting and is not copied; the fork owner picks it again.
+  // The published allowedParams whitelist is copied to documents.allowed_params so a later
+  // publish of the fork (or the studio) keeps it.
   const id = randomUUID();
   const now = Date.now();
   const name = `${String(row["name"])} (fork)`;
   await db.execute({
-    sql: `INSERT INTO documents (id, name, graph_json, viewport, params, created_at, updated_at, owner_id, owner_login, forked_from)
-          VALUES (?, ?, ?, '{}', ?, ?, ?, ?, ?, ?)`,
-    args: [id, name, JSON.stringify(graph), String(row["payload"]), now, now, actor?.id ?? null, actor?.login ?? null, slug],
+    sql: `INSERT INTO documents (id, name, graph_json, viewport, params, created_at, updated_at, owner_id, owner_login, forked_from, allowed_params)
+          VALUES (?, ?, ?, '{}', ?, ?, ?, ?, ?, ?, ?)`,
+    args: [id, name, JSON.stringify(graph), String(row["payload"]), now, now, actor?.id ?? null, actor?.login ?? null, slug, JSON.stringify(parseAllowed(row["allowed_params"]))],
   });
   await recordRevision(id, "fork", actor?.login ?? null);
-  return c.json({ docId: id, name, forkedFrom: slug }, 201);
+  return c.json({ docId: id, name, forkedFrom: slug, allowedParams: parseAllowed(row["allowed_params"]) }, 201);
 });
 
 // ---------------------------------------------------------------------------

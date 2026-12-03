@@ -107,7 +107,7 @@ Every node below is in the studio palette, has typed fields in the config panel,
 
 **SSRF rules for outbound HTTP.** http/https only, no credentials in the URL. Loopback, private (10/8, 172.16/12, 192.168/16), link-local and cloud metadata (169.254.0.0/16), CGNAT, multicast/reserved, IPv6 loopback/ULA/link-local, IPv4-mapped IPv6 and metadata hostnames are blocked. DNS is resolved and every address is checked, then re-checked on the connecting socket (anti-rebinding). At most 3 redirects, each re-checked. Timeout 8 s default / 15 s max, response limit 1 MiB. If your DNS returns fake IPs in 198.18.0.0/15 (some egress proxies), start the runtime with `LIVEWIRE_HTTP_ALLOW_FAKEIP=1`; that unblocks only that range.
 
-**Live debug.** While a run is active the toolbar shows Pause / Resume / Step / Cancel. Pause is cooperative: no new node starts, and a running `delay` freezes; a `docker exec` or HTTP request already in flight finishes. Step runs one more node, then stays paused. Cancel ends the run as `cancelled` (never `run_finished`). A node that throws or an `http_call`/tool that fails emits `node_failed`, is highlighted red with the message, and the run ends with `run_error`. **Rerun from failure** (`POST /runs/:id/rerun`, optional `{ "nodeId" }`) starts a new run at the failed node with the input it received. Limits: side effects are not undone, the sandbox is a new container, and a deterministic failure fails again (pass an upstream `nodeId` to re-execute earlier steps).
+**Live debug.** While a run is active the toolbar shows Pause / Resume / Step / Cancel. Pause is cooperative: no new node starts, and a running `delay` freezes; a `docker exec` or HTTP request already in flight finishes. Step runs one more node, then stays paused. Cancel ends the run as `cancelled` (never `run_finished`). If the runtime process restarts while a run is `pending`, `running` or `paused`, the next startup marks it **`interrupted`** and appends a `run_interrupted` event (`reason: "runtime_restart"`). It is not resumed (node side effects could repeat); its earlier events stay readable through `GET /runs/:id`, the SSE stream and `GET /runs`. A node that throws or an `http_call`/tool that fails emits `node_failed`, is highlighted red with the message, and the run ends with `run_error`. **Rerun from failure** (`POST /runs/:id/rerun`, optional `{ "nodeId" }`) starts a new run at the failed node with the input it received. Limits: side effects are not undone, the sandbox is a new container, and a deterministic failure fails again (pass an upstream `nodeId` to re-execute earlier steps).
 
 ```bash
 curl -X POST localhost:8787/runs/$RUN/pause     # also: resume, step, cancel, rerun
@@ -159,11 +159,11 @@ None of these needs a login. With auth off everything below works anonymously, e
 
 ### Fork a published page
 
-The **Fork** button on `/p/:slug` copies the published graph and default payload into a new document named `"<name> (fork)"` and opens it in the studio (`/?doc=<id>`). `allowedParams` is not copied. API:
+The **Fork** button on `/p/:slug` copies the published graph and default payload into a new document named `"<name> (fork)"` and opens it in the studio (`/?doc=<id>`). The published `allowedParams` whitelist is copied too, into its own column `documents.allowed_params` (JSON array). `GET /documents/:id` returns it, `PUT /documents/:id {"allowedParams":[...]}` changes it, and `POST /publish` with that `docId` and no `allowedParams` field reuses it, so republishing the fork from the studio keeps the whitelist. API:
 
 ```bash
 curl -X POST http://localhost:8787/published/{slug}/fork
-# → {"docId":"...","name":"... (fork)","forkedFrom":"{slug}"}
+# → {"docId":"...","name":"... (fork)","forkedFrom":"{slug}","allowedParams":["..."]}
 ```
 
 With auth on, the caller must be signed in and becomes the owner.
@@ -196,9 +196,15 @@ For local development you may instead point `LIVEWIRE_MASTER_KEY_FILE` at a file
 
 ### Collaborators (auth on only)
 
-With auth enabled, an owner can invite a GitHub user (login or numeric id) as `editor` or `viewer`: `POST /documents/:id/collaborators {"login":"octocat","role":"editor"}`. With auth off these endpoints return `503 {"enabled":false}` and the History panel hides the invite form. For the runtime to enforce roles it needs the same `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` in its own environment as the studio; the studio sends a short-lived signed token from `/api/auth/runtime-token`. Documents created while auth was off have no owner and stay open. Yjs rooms in `apps/sync` do not check roles yet. The enabled path has only been unit-checked with fake users (no GitHub OAuth App was available).
+With auth enabled, an owner can invite a GitHub user (login or numeric id) as `editor` or `viewer`: `POST /documents/:id/collaborators {"login":"octocat","role":"editor"}`. With auth off these endpoints return `503 {"enabled":false}` and the History panel hides the invite form. For the runtime to enforce roles it needs the same `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` in its own environment as the studio; the studio sends a short-lived signed token from `/api/auth/runtime-token`. Documents created while auth was off have no owner and stay open. With auth on, a signed-in user can **claim** one (History panel → *Claim this document*, or `POST /documents/:id/claim`). The claim is a compare-and-set on `owner_id IS NULL`: the first caller wins, an already-owned document answers `409` and is never taken over. With auth off the claim route answers `503 {"enabled":false}`. `GET /documents/:id/access` reports the caller's `role`, `canWrite` and `claimable`.
+
+**Yjs rooms (`apps/sync`).** With auth off the sync service accepts any client with no token, as before. With auth on (same three `AUTH_*` values in the sync environment, plus `RUNTIME_URL` if the runtime is not on `http://localhost:8787`), the studio appends `?token=<actor token>` to the WebSocket URL. Sync verifies the HMAC token, asks the runtime for the role, and then: owner/editor read and write; a viewer receives the document and live updates but its update messages are dropped; anyone else is refused (close codes `4401` sign-in/invalid token, `4403` no access, `4404` unknown doc, `4503` runtime unreachable). Roles are re-checked every 30 s (`SYNC_ROLE_RECHECK_MS`). The studio does not yet lock editing controls for viewers; the server ignores their edits.
+
+The enabled path has only been tested with fake users and signed test tokens (no GitHub OAuth App was available).
 
 Proof: `node scripts/v1-share-secrets-proof.mjs` (add `--secrets-on` to also start a throwaway runtime with an in-memory key).
+
+Proof for sync roles, claim, fork `allowedParams` and run recovery: `node scripts/v1-leftovers-proof.mjs`. It starts its own runtime and sync on ports 18787/18788 with a temp SQLite file and a clean environment (fake `AUTH_*` values for the auth-on part, no real credentials), kills a throwaway runtime mid-run, and restarts it with `sg docker`.
 
 ---
 
@@ -293,6 +299,9 @@ Expected output:
 |---|---|---|
 | `PORT` | `8788` | Sync service WebSocket port |
 | `SYNC_DB_URL` | `file:data/sync.sqlite` | libsql URL for room persistence |
+| `RUNTIME_URL` | `http://localhost:8787` | Runtime used for role lookups (auth on only) |
+| `SYNC_ROLE_RECHECK_MS` | `30000` | Role re-check interval for joined sockets (auth on only) |
+| `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | unset | All three set = role enforcement on; any missing = open rooms |
 | `NEXT_PUBLIC_SYNC_URL` | `ws://localhost:8788` | Sync URL used by the studio client |
 
 ---
@@ -384,6 +393,7 @@ livewire/
 │   └── sync.sqlite         # Yjs room state (gitignored)
 ├── scripts/
 │   ├── collab-proof.mjs    # Collab proof test
+│   ├── v1-leftovers-proof.mjs    # Sync roles, claim, fork allowedParams, run recovery
 │   └── traffic-import-proof.mjs  # Import fixtures and Play them on the runtime
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
@@ -517,6 +527,8 @@ pnpm --filter @livewire/traffic-capture build     # bundles build/panel.js
 
 The extension requests no permissions and no host access. It only listens to
 `chrome.devtools.network` while DevTools is open. You can also load a HAR/OpenAPI file in the panel.
+
+Tested: HAR/OpenAPI file import (package tests and `scripts/traffic-import-proof.mjs`). Not yet tested: live capture in a real Chrome with the unpacked extension loaded.
 
 ### Proofs
 

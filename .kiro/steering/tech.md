@@ -19,7 +19,7 @@
 | Traffic import | `packages/traffic-import` + `extensions/traffic-capture` (MV3) | HAR / OpenAPI 3 / DevTools requests -> Graph IR. Redaction on by default. `yaml` is the only runtime dependency. No host permissions; never reads page HTML/CSS |
 | Node catalog | `apps/runtime/src/executor/*` | `http_call` (runtime-side proxy, SSRF-guarded), `delay` (cap 10 s), `join`, `state`/`table` (SQLite per `docId`), `param`, `machine_state` + `graph.kind: "state_machine"`, `tool_call`. Specs: `.kiro/specs/node-catalog/`, `.kiro/specs/live-debug/` |
 | Share / history | `apps/runtime/src/routes/{publish,documents}.ts`, `store/revisions.ts` | Fork a published page (`POST /published/:slug/fork`), revisions on create/save/publish/fork/restore (`document_revisions`, newest 100 kept). Specs: `.kiro/specs/fork-published/`, `document-revisions/` |
-| Collaborators | `apps/runtime/src/auth/*`, `routes/collaborators.ts` | owner/editor/viewer by GitHub login or id. Only when auth is enabled; `503 {enabled:false}` otherwise. Spec: `.kiro/specs/collab-invites/` |
+| Collaborators | `apps/runtime/src/auth/*`, `routes/{collaborators,access}.ts`, `apps/sync/src/access.ts` | owner/editor/viewer by GitHub login or id; claim of unowned docs; Yjs room roles. Only when auth is enabled; `503 {enabled:false}` otherwise. Specs: `.kiro/specs/collab-invites/`, `sync-roles/`, `document-claim/` |
 | Secrets | `apps/runtime/src/secrets/*`, `routes/secrets.ts` | AES-256-GCM, HKDF-SHA256 per record, master key only from `LIVEWIRE_MASTER_KEY` (or dev-only `LIVEWIRE_MASTER_KEY_FILE`). OFF without a key. Spec: `.kiro/specs/document-secrets/` |
 | Persistence | @libsql/client + better-sqlite3 | SQLite default (`data/livewire.sqlite`, `data/sync.sqlite`); libsql remote when LIBSQL_URL is set |
 
@@ -50,9 +50,9 @@
 
 ## Share, accounts, secrets
 
-- **Fork** copies the published snapshot (graph + default payload) into a new document, with no login while auth is off. `allowedParams` is not copied.
+- **Fork** copies the published snapshot (graph + default payload + `allowedParams`) into a new document, with no login while auth is off. The whitelist is stored in `documents.allowed_params` (JSON array, separate from `params`); `POST /publish` with a `docId` and no `allowedParams` field reuses it.
 - **Revisions** are written after create, save, publish (with `docId`), fork, and restore. Restore is a write and adds its own revision.
-- **Collaborators / ownership** are enforced only when auth is enabled (`AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`). The studio mints an HMAC actor token at `/api/auth/runtime-token`; the runtime verifies it with the same `AUTH_SECRET` and ignores the header while auth is off. Documents without an owner stay open. `apps/sync` does not check roles yet.
+- **Collaborators / ownership** are enforced only when auth is enabled (`AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`). The studio mints an HMAC actor token at `/api/auth/runtime-token`; the runtime verifies it with the same `AUTH_SECRET` and ignores the header while auth is off. Documents without an owner stay open until a signed-in user claims them (`POST /documents/:id/claim`, compare-and-set, `409` if already owned, `503` while auth is off). `apps/sync` verifies the same token (`?token=` on the WebSocket URL) and asks the runtime `GET /documents/:id/access` for the role: owner/editor write, viewer read-only, others refused. While auth is off sync needs no token and never calls the runtime.
 - **Secrets** are off unless a master key (>= 32 chars) is in the runtime environment. Never commit a key; never return a value from an API; never put secrets on published pages. Values are injected into `http_call`/HTTP `tool_call` header values only (`{{secrets.NAME}}`), for runs that have a `docId`, and scrubbed from all events. Published/webhook runs get none.
 - **Sandbox**: hardened `runc` Docker only. `runsc`/gVisor is not installed on the dev host (it needs a Docker daemon restart); E2B is not required and has no driver.
 
@@ -81,6 +81,7 @@ apps/sync              — y-websocket server, Yjs room persistence (SQLite), pr
 4. Yjs Awareness carries pointer position and display name; studio renders peer cursors.
 5. Sync service persists `Y.encodeStateAsUpdate(doc)` to `data/sync.sqlite` after every update.
 6. If the sync service is unreachable, studio continues editing locally and reconnects automatically.
+7. Auth on only: the studio adds `?token=<actor token>`; sync refuses forged/expired tokens and non-members (close codes 4401/4403/4404/4503), drops write messages from viewers, and re-checks roles every 30 s. Sync needs `RUNTIME_URL` (default `http://localhost:8787`) and the same `AUTH_*` env as the runtime.
 
 ## Runtime execution model
 
@@ -90,7 +91,8 @@ apps/sync              — y-websocket server, Yjs room persistence (SQLite), pr
 4. Each node handler receives `(node, inputValue, runContext)` and returns an output value. A thrown error emits `node_failed` and ends the run with `run_error`.
 5. `branch` fires the first truthy edge `when`; other node types fire every truthy edge (`config.fanout` overrides).
 6. All events are appended to both in-memory (for active SSE) and SQLite (for persistence).
-7. Live controls: `POST /runs/:id/{pause,resume,step,cancel}` (cooperative) and `POST /runs/:id/rerun` (from the failed node). Statuses: `pending|running|paused|finished|error|cancelled`.
+7. Live controls: `POST /runs/:id/{pause,resume,step,cancel}` (cooperative) and `POST /runs/:id/rerun` (from the failed node). Statuses: `pending|running|paused|finished|error|cancelled|interrupted`.
+8. Restart recovery: on startup, before serving, runs still `pending|running|paused` in SQLite are marked `interrupted` and get a `run_interrupted` event (`reason: "runtime_restart"`). They are not resumed; prior events stay readable via GET/SSE/list. Spec: `.kiro/specs/run-recovery/`.
 
 ## Outbound HTTP (SSRF)
 

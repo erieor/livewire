@@ -16,6 +16,12 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { loadRoom, saveRoom } from "./db.js";
+import { decideAccess, isAuthEnabled, isWriteMessage, runtimeRoleFetcher, type Decision } from "./access.js";
+
+const RUNTIME_URL = process.env["RUNTIME_URL"] ?? "http://localhost:8787";
+const fetchRole = runtimeRoleFetcher(RUNTIME_URL);
+/** While auth is on, joined sockets re-check their role this often (revocations, downgrades). */
+const RECHECK_MS = Number(process.env["SYNC_ROLE_RECHECK_MS"] ?? 30_000);
 
 // ---------------------------------------------------------------------------
 // Message type constants (y-websocket protocol)
@@ -36,11 +42,21 @@ interface Room {
 }
 
 const rooms = new Map<string, Room>();
+/** In-flight room loads, so concurrent first joins share one Room instead of each creating one. */
+const loadingRooms = new Map<string, Promise<Room>>();
 
-async function getOrCreateRoom(name: string): Promise<Room> {
+function getOrCreateRoom(name: string): Promise<Room> {
   const existing = rooms.get(name);
-  if (existing) return existing;
+  if (existing) return Promise.resolve(existing);
+  let p = loadingRooms.get(name);
+  if (!p) {
+    p = createRoom(name).finally(() => loadingRooms.delete(name));
+    loadingRooms.set(name, p);
+  }
+  return p;
+}
 
+async function createRoom(name: string): Promise<Room> {
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
   awareness.setLocalState(null); // server has no cursor state
@@ -131,7 +147,13 @@ function broadcastUpdate(room: Room, update: Uint8Array): void {
 // Handle a single WebSocket connection
 // ---------------------------------------------------------------------------
 
-async function handleConnection(ws: WebSocket, room: Room): Promise<void> {
+async function handleConnection(
+  ws: WebSocket,
+  room: Room,
+  access: { canWrite: boolean },
+  queued: Buffer[],
+  attach: (handler: (data: Buffer | ArrayBuffer | Buffer[]) => void) => void
+): Promise<void> {
   room.clients.add(ws);
 
   const send = (encoder: encoding.Encoder) => {
@@ -163,7 +185,7 @@ async function handleConnection(ws: WebSocket, room: Room): Promise<void> {
     send(encoder);
   }
 
-  ws.on("message", (data: Buffer | ArrayBuffer | Buffer[]) => {
+  const onMessage = (data: Buffer | ArrayBuffer | Buffer[]) => {
     let buf: Uint8Array;
     if (Buffer.isBuffer(data)) {
       buf = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
@@ -178,6 +200,8 @@ async function handleConnection(ws: WebSocket, room: Room): Promise<void> {
       const msgType = decoding.readVarUint(decoder);
 
       if (msgType === MSG_SYNC) {
+        // Read-only clients (viewers) may ask for state but never change it.
+        if (!access.canWrite && isWriteMessage(buf)) return;
         const replyEncoder = encoding.createEncoder();
         encoding.writeVarUint(replyEncoder, MSG_SYNC);
         // readSyncMessage will apply the update to room.doc and write a reply if needed.
@@ -194,7 +218,9 @@ async function handleConnection(ws: WebSocket, room: Room): Promise<void> {
     } catch (err) {
       console.error("[sync] message parse error:", err);
     }
-  });
+  };
+  attach(onMessage);
+  for (const m of queued.splice(0)) onMessage(m);
 
   ws.on("close", () => {
     room.clients.delete(ws);
@@ -227,16 +253,44 @@ const server = http.createServer((_req, res) => {
 const wss = new WebSocketServer({ server });
 
 wss.on("connection", (ws, req) => {
-  // Extract room from URL path: /doc:DOCID → "doc:DOCID"
-  const rawPath = req.url ?? "/";
-  const room = rawPath.replace(/^\//, "") || "default";
+  // Extract room and optional token from the URL: /doc:DOCID?token=...
+  const url = new URL(req.url ?? "/", "http://sync.local");
+  const roomName = decodeURIComponent(url.pathname.replace(/^\//, "")) || "default";
+  const token = url.searchParams.get("token");
 
-  getOrCreateRoom(room)
-    .then((r) => handleConnection(ws, r))
-    .catch((err: unknown) => {
-      console.error("[sync] connection setup error", err);
-      ws.close();
+  // Messages that arrive while the access check / room load is pending are queued, not lost.
+  const queued: Buffer[] = [];
+  let handler: ((d: Buffer | ArrayBuffer | Buffer[]) => void) | null = null;
+  ws.on("message", (d: Buffer | ArrayBuffer | Buffer[]) => {
+    if (handler) handler(d);
+    else queued.push(Buffer.isBuffer(d) ? d : Buffer.from(d as ArrayBuffer));
+  });
+
+  void (async () => {
+    const decision: Decision = await decideAccess(roomName, token, fetchRole);
+    if (!decision.ok) {
+      ws.close(decision.code, decision.reason);
+      return;
+    }
+    const access = { canWrite: decision.canWrite };
+    const room = await getOrCreateRoom(roomName);
+    if (ws.readyState !== 1) return;
+    await handleConnection(ws, room, access, queued, (h) => {
+      handler = h;
     });
+    if (isAuthEnabled() && RECHECK_MS > 0) {
+      const timer = setInterval(() => {
+        void decideAccess(roomName, token, fetchRole, process.env, 0).then((d) => {
+          if (!d.ok && d.code !== 4503) ws.close(d.code, d.reason);
+          else if (d.ok) access.canWrite = d.canWrite;
+        });
+      }, RECHECK_MS);
+      ws.on("close", () => clearInterval(timer));
+    }
+  })().catch((err: unknown) => {
+    console.error("[sync] connection setup error", err);
+    ws.close();
+  });
 });
 
 server.listen(PORT, () => {

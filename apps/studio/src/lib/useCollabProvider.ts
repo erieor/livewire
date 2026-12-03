@@ -13,6 +13,14 @@
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import type { WebsocketProvider } from "y-websocket";
+import { authHeaders, isAuthOn } from "./api";
+
+/** Short-lived actor token for the sync service. Empty (nothing sent) while auth is off. */
+async function syncToken(): Promise<string | null> {
+  if (!(await isAuthOn())) return null;
+  const h = (await authHeaders())["Authorization"];
+  return h ? h.replace(/^Bearer\s+/i, "") : null;
+}
 
 export interface CollabProvider {
   ydoc: Y.Doc;
@@ -54,7 +62,7 @@ export function useCollabProvider(docId: string | null): CollabProvider | null {
     // Dynamically import to avoid SSR issues
     let cancelled = false;
 
-    import("y-websocket").then(({ WebsocketProvider: WsProvider }) => {
+    Promise.all([import("y-websocket"), syncToken()]).then(([{ WebsocketProvider: WsProvider }, token]) => {
       if (cancelled) return;
 
       const ydoc = new Y.Doc();
@@ -63,6 +71,15 @@ export function useCollabProvider(docId: string | null): CollabProvider | null {
       const provider = new WsProvider(SYNC_URL, roomname, ydoc, {
         connect: true,
         disableBc: false,
+        // Auth on: send the actor token; auth off: no params at all.
+        params: token ? { token } : {},
+      });
+
+      // Reconnects pick up a fresh token (params are re-read on each connect).
+      provider.on("connection-close", () => {
+        void syncToken().then((t) => {
+          if (t) provider.params = { token: t };
+        });
       });
 
       provider.on("status", ({ status }: { status: string }) => {

@@ -7,5 +7,5 @@
 - [x] CI-5: Studio `runtime-token` route, `authHeaders()`, Collaborators section
 - [x] CI-6: Proof: invite endpoints report auth disabled; save/publish/fork/run work with no header
 - [ ] CI-7: Live proof with a real GitHub OAuth App and two accounts (needs the maintainer's credentials)
-- [ ] CI-8: Role checks in `apps/sync` (Yjs rooms)
-- [ ] CI-9: Claim an unowned document when auth is first enabled
+- [x] CI-8: Role checks in `apps/sync` (Yjs rooms), see `.kiro/specs/sync-roles/`
+- [x] CI-9: Claim an unowned document when auth is first enabled, see `.kiro/specs/document-claim/`

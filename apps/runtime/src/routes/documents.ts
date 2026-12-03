@@ -4,6 +4,7 @@ import { getDb } from "../db/index.js";
 import { compileGraph } from "@livewire/graph-ir";
 import { actorOf, guardDoc } from "../auth/guard.js";
 import { isAuthEnabled, principalsOf } from "../auth/authz.js";
+import { parseAllowed } from "./publish.js";
 import { recordRevision } from "../store/revisions.js";
 
 export const documentsRouter = new Hono();
@@ -57,6 +58,10 @@ documentsRouter.post("/documents", async (c) => {
       ? b["params"]
       : JSON.stringify(b["params"] ?? {});
 
+  const allowedParams = Array.isArray(b["allowedParams"])
+    ? b["allowedParams"].filter((x): x is string => typeof x === "string")
+    : [];
+
   // Validate graph
   try {
     compileGraph(graphRaw);
@@ -76,8 +81,8 @@ documentsRouter.post("/documents", async (c) => {
 
   const db = await getDb();
   await db.execute({
-    sql: `INSERT INTO documents (id, name, graph_json, viewport, params, created_at, updated_at, owner_id, owner_login)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    sql: `INSERT INTO documents (id, name, graph_json, viewport, params, created_at, updated_at, owner_id, owner_login, allowed_params)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       id,
       name,
@@ -88,6 +93,7 @@ documentsRouter.post("/documents", async (c) => {
       now,
       actor?.id ?? null,
       actor?.login ?? null,
+      JSON.stringify(allowedParams),
     ],
   });
   await recordRevision(id, "create", actor?.login ?? null);
@@ -123,6 +129,8 @@ documentsRouter.get("/documents/:id", async (c) => {
     updatedAt: row["updated_at"],
     forkedFrom: row["forked_from"] ?? null,
     ownerLogin: row["owner_login"] ?? null,
+    owned: row["owner_id"] != null,
+    allowedParams: parseAllowed(row["allowed_params"]),
   });
 });
 
@@ -178,6 +186,11 @@ documentsRouter.put("/documents/:id", async (c) => {
     args.push(
       typeof b["params"] === "string" ? b["params"] : JSON.stringify(b["params"])
     );
+  }
+
+  if (Array.isArray(b["allowedParams"])) {
+    fields.push("allowed_params = ?");
+    args.push(JSON.stringify(b["allowedParams"].filter((x): x is string => typeof x === "string")));
   }
 
   if (fields.length === 0) {

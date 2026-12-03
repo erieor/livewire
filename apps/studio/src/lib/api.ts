@@ -236,6 +236,27 @@ export async function removeSecret(docId: string, name: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Access + claim (auth on only)
+export interface DocAccess {
+  enabled: boolean;
+  role: "owner" | "editor" | "viewer" | null;
+  canWrite?: boolean;
+  owned?: boolean;
+  ownerLogin?: string | null;
+  claimable?: boolean;
+}
+
+export async function getDocAccess(docId: string): Promise<DocAccess> {
+  const res = await rt(`/documents/${docId}/access`);
+  if (!res.ok && res.status !== 401 && res.status !== 403) return fail(res, "Could not read access");
+  return (await res.json()) as DocAccess;
+}
+
+export async function claimDocument(docId: string): Promise<void> {
+  const res = await rt(`/documents/${docId}/claim`, { method: "POST" });
+  if (!res.ok) return fail(res, "Could not claim this document");
+}
+
 // Collaborators (auth on only)
 // ---------------------------------------------------------------------------
 
