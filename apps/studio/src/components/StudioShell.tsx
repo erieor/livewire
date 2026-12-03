@@ -37,6 +37,9 @@ import SaveDocumentModal from "./SaveDocumentModal";
 import OpenDocumentModal from "./OpenDocumentModal";
 import PublishModal from "./PublishModal";
 import CollabCursors from "./CollabCursors";
+import AiChatPanel from "./AiChatPanel";
+import { graphToCanvas } from "@/lib/graphConvert";
+import type { GraphIR } from "@livewire/graph-ir";
 
 type RunStatus = "idle" | "starting" | "running" | "finished" | "error";
 type SandboxStatus = "pending" | "ready" | "unavailable";
@@ -61,6 +64,11 @@ export default function StudioShell() {
   const [showOpenModal, setShowOpenModal] = useState(false);
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
+
+  // AI chat (optional, key-gated). Off by default; nothing here runs unless opened.
+  const [showAi, setShowAi] = useState(false);
+  const [aiUndo, setAiUndo] = useState<{ nodes: Node[]; edges: Edge[] } | null>(null);
+  const latest = useRef<{ nodes: Node[]; edges: Edge[] }>({ nodes: [], edges: [] });
 
   // Run overlay from canvas engine
   const { applyEvent, nodeOverlays, edgeOverlays, runActive, reset: resetOverlay } =
@@ -134,6 +142,32 @@ export default function StudioShell() {
   }, [edges, onEdgesChangeSynced]);
 
   // ---------------------------------------------------------------------------
+
+  latest.current = { nodes, edges };
+
+  const getAiGraph = useCallback(
+    (): GraphIR => serializeGraph(latest.current.nodes, latest.current.edges),
+    []
+  );
+
+  const applyAiGraph = useCallback(
+    (graph: GraphIR) => {
+      const prev = latest.current;
+      setAiUndo({ nodes: prev.nodes, edges: prev.edges });
+      const next = graphToCanvas(graph, prev.nodes);
+      setNodes(next.nodes);
+      setEdges(next.edges);
+      setSelectedNodeId(null);
+    },
+    [setNodes, setEdges]
+  );
+
+  const undoAiGraph = useCallback(() => {
+    if (!aiUndo) return;
+    setNodes(aiUndo.nodes);
+    setEdges(aiUndo.edges);
+    setAiUndo(null);
+  }, [aiUndo, setNodes, setEdges]);
 
   const eventSourceRef = useRef<EventSource | null>(null);
   const nodeCounter = useRef(10);
@@ -474,6 +508,8 @@ export default function StudioShell() {
         error={error}
         collabConnected={collabConnected}
         collabActive={docId !== null}
+        onToggleAi={() => setShowAi((v) => !v)}
+        aiOpen={showAi}
       />
 
       {/* Main area */}
@@ -525,6 +561,16 @@ export default function StudioShell() {
           onClose={() => setSelectedNodeId(null)}
           onUpdateConfig={handleUpdateConfig}
         />
+
+        {showAi && (
+          <AiChatPanel
+            getGraph={getAiGraph}
+            onApplyGraph={applyAiGraph}
+            onUndo={undoAiGraph}
+            canUndo={aiUndo !== null}
+            onClose={() => setShowAi(false)}
+          />
+        )}
       </div>
 
       {/* Modals */}

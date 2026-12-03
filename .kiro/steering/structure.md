@@ -14,6 +14,7 @@ livewire/
 │   │   ├── graph-ir-runtime/   # IR types + runtime execution spec
 │   │   ├── sandbox-container/  # Docker SandboxDriver spec
 │   │   ├── canvas-engine/      # Custom visual canvas engine spec
+│   │   ├── ai-graph-patch/     # Optional key-gated chat/vision -> Graph IR patches
 │   │   ├── persist-and-publish/ # Persistence + publishable playable pages
 │   │   └── realtime-collab/    # Yjs multiplayer collab spec
 │   └── hooks/                  # Automated check hooks (JSON)

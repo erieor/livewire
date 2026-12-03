@@ -273,7 +273,7 @@ livewire/
 │   ├── steering/           # product.md, tech.md, structure.md
 │   ├── specs/              # livewire-studio/, graph-ir-runtime/, sandbox-container/,
 │   │                       # canvas-engine/, persist-and-publish/, realtime-collab/,
-│   │                       # auth-optional/
+│   │                       # auth-optional/, ai-graph-patch/
 │   └── hooks/              # Automated checks (secret-scan, typecheck)
 ├── apps/
 │   ├── studio/             # Next.js 15 canvas surface (port 3000)
@@ -346,6 +346,33 @@ curl http://localhost:3000/api/auth/status   # {"enabled":false} or {"enabled":t
 When enabled, the toolbar shows "Sign in with GitHub" / "Sign out" and Auth.js serves `/api/auth/*`. The GitHub OAuth App callback URL is `http://localhost:3000/api/auth/callback/github`. The runtime does not check sessions yet; sign-in does not gate Play, save, publish, or collab.
 
 ---
+
+## Optional AI chat and vision (graph patches)
+
+Off by default. Nothing in the studio, Play, save/open, publish, collab or auth depends on it. It turns on only when you supply a key:
+
+| Variable | Purpose |
+|---|---|
+| `OPENROUTER_API_KEY` | Your own OpenRouter key (studio environment, e.g. `apps/studio/.env.local`) |
+| `LIVEWIRE_AI_MODELS` | Optional comma-separated model ids offered in the panel |
+| `LIVEWIRE_AI_BASE_URL` | Optional other OpenAI-compatible endpoint (default OpenRouter) |
+
+You can instead paste a key into the AI panel; it stays in browser memory for that tab and is never stored. `.env.example` lists the names with blank values.
+
+Click **AI** in the toolbar. Without a key the panel says "AI is off". With a key, describe a pipeline (or attach a whiteboard photo to a vision-capable model). The model replies with prose and a JSON patch; **Apply to canvas** validates it against the current canvas and swaps it in (one-level **Undo patch**). Then press Play as usual. Invalid patches are rejected and the canvas is untouched.
+
+```bash
+curl http://localhost:3000/api/ai/status   # {"enabled":false,"models":[...]} with no key
+```
+
+Patch schema (`@livewire/graph-ir`, `applyGraphPatch`):
+
+```json
+{ "version": 1, "mode": "replace_graph", "nodes": [], "edges": [], "entry": "ingress-1" }
+{ "version": 1, "mode": "ops", "ops": [ { "op": "add_node", "node": { "id": "h2", "type": "handler", "config": {} } } ] }
+```
+
+Ops: `add_node`, `replace_node`, `remove_node`, `add_edge`, `replace_edge`, `remove_edge`, `set_entry` (max 100). Spec: `.kiro/specs/ai-graph-patch/`. The key-on path has not been tested against a live model yet.
 
 ## Stack
 

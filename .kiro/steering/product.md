@@ -23,7 +23,8 @@ Livewire is a developer studio where **the canvas is the runtime**. A developer 
 - No paid E2B (Docker is the sandbox; E2B must never be the only one), Clerk, Convex, or paid model budgets
 - No .github/workflows CI files
 - No required login. Auth.js + GitHub OAuth is allowed only as an optional feature that is OFF unless `AUTH_SECRET`, `AUTH_GITHUB_ID`, and `AUTH_GITHUB_SECRET` are all set (spec: `.kiro/specs/auth-optional/`). Never invent or commit OAuth credentials; no paid auth vendors.
-- No browser extension, no Yjs multiplayer, no vision/chat AI in this first milestone
+- No browser extension. Yjs multiplayer is implemented (see realtime-collab).
+- Chat/vision AI is allowed only as optional, key-gated, and OFF when no user-supplied key exists (`OPENROUTER_API_KEY` or an in-memory key typed in the panel; spec: `.kiro/specs/ai-graph-patch/`). Its output is a validated Graph IR patch applied to the canvas, never generated frontend code. Never invent or commit keys; no paid model budgets are provisioned by the project.
 
 ## Users
 

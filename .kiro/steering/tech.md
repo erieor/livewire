@@ -15,6 +15,7 @@
 | Streaming | Server-Sent Events (SSE) | Native fetch EventSource in studio |
 | Realtime collab | Yjs CRDT + WebSocket | `y-websocket` server in `apps/sync`; `yjs` + `y-websocket` client in studio |
 | Auth (optional) | next-auth v5 (Auth.js) + GitHub provider | `apps/studio`; off unless `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` are all non-empty |
+| AI (optional) | OpenRouter via studio route handlers | `apps/studio/src/app/api/ai/*`; off unless `OPENROUTER_API_KEY` set or key typed in panel; patch schema in `packages/graph-ir` |
 | Persistence | @libsql/client + better-sqlite3 | SQLite default (`data/livewire.sqlite`, `data/sync.sqlite`); libsql remote when LIBSQL_URL is set |
 
 ## Key Constraints

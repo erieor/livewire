@@ -18,6 +18,8 @@ interface ToolbarProps {
   error: string | null;
   collabConnected?: boolean;
   collabActive?: boolean;
+  onToggleAi?: () => void;
+  aiOpen?: boolean;
 }
 
 export default function Toolbar({
@@ -33,6 +35,8 @@ export default function Toolbar({
   error,
   collabConnected,
   collabActive,
+  onToggleAi,
+  aiOpen,
 }: ToolbarProps) {
   const isRunning = runStatus === "starting" || runStatus === "running";
 
@@ -88,6 +92,20 @@ export default function Toolbar({
                      border border-zinc-700 hover:border-zinc-500 transition-colors"
         >
           Save
+        </button>
+      )}
+
+      {/* AI chat (optional; panel shows "AI is off" without a key) */}
+      {onToggleAi && (
+        <button
+          onClick={onToggleAi}
+          className={`text-xs px-3 py-1.5 rounded border transition-colors ${
+            aiOpen
+              ? "text-violet-200 border-violet-600"
+              : "text-zinc-400 hover:text-zinc-200 border-zinc-700 hover:border-zinc-500"
+          }`}
+        >
+          AI
         </button>
       )}
 

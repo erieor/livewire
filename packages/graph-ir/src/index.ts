@@ -197,3 +197,4 @@ export function makeDemoGraph(): GraphIR {
     params: [{ id: "p1", name: "kind", type: "string" }],
   };
 }
+export * from "./patch.js";
