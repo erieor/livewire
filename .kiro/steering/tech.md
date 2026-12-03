@@ -16,6 +16,7 @@
 | Realtime collab | Yjs CRDT + WebSocket | `y-websocket` server in `apps/sync`; `yjs` + `y-websocket` client in studio |
 | Auth (optional) | next-auth v5 (Auth.js) + GitHub provider | `apps/studio`; off unless `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` are all non-empty |
 | AI (optional) | OpenRouter via studio route handlers | `apps/studio/src/app/api/ai/*`; off unless `OPENROUTER_API_KEY` set or key typed in panel; patch schema in `packages/graph-ir` |
+| Traffic import | `packages/traffic-import` + `extensions/traffic-capture` (MV3) | HAR / OpenAPI 3 / DevTools requests -> Graph IR. Redaction on by default. `yaml` is the only runtime dependency. No host permissions; never reads page HTML/CSS |
 | Persistence | @libsql/client + better-sqlite3 | SQLite default (`data/livewire.sqlite`, `data/sync.sqlite`); libsql remote when LIBSQL_URL is set |
 
 ## Key Constraints
@@ -35,6 +36,13 @@
 - Auth off: no login, no redirects. Demo, Play, save/open, publish, and collab work as before. `GET /api/auth/status` returns `{"enabled":false}`.
 - Auth on: Auth.js handlers serve `/api/auth/*` (sign-in, sign-out, session) in the studio. The runtime does not check sessions in this milestone.
 - Credentials live in `apps/studio/.env.local` (gitignored). `.env.example` lists names only. The secret-scan hook stays on.
+
+## Traffic import
+
+- Conversion and redaction live only in `packages/traffic-import`; the extension and the studio Import modal both call it.
+- Credentials (Authorization, Cookie, Set-Cookie, Proxy-Authorization, and names matching api-key, token, secret, password, bearer, session, auth) become `[REDACTED]` unless the user ticks "Include credentials". Unchecked is the default.
+- Imported graphs replay recorded/documented responses (handler nodes). They never re-hit the original server, which matters because the sandbox runs with `--network none`.
+- This is not design-to-code and not Remix-the-Web.
 
 ## Ports
 

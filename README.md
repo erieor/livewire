@@ -273,13 +273,16 @@ livewire/
 │   ├── steering/           # product.md, tech.md, structure.md
 │   ├── specs/              # livewire-studio/, graph-ir-runtime/, sandbox-container/,
 │   │                       # canvas-engine/, persist-and-publish/, realtime-collab/,
-│   │                       # auth-optional/, ai-graph-patch/
+│   │                       # auth-optional/, ai-graph-patch/, traffic-import/
 │   └── hooks/              # Automated checks (secret-scan, typecheck)
 ├── apps/
 │   ├── studio/             # Next.js 15 canvas surface (port 3000)
 │   ├── runtime/            # Hono Node.js execution server (port 8787)
 │   └── sync/               # y-websocket sync server + SQLite persistence (port 8788)
+├── extensions/
+│   └── traffic-capture/    # MV3 DevTools panel: capture/select traffic -> graph JSON
 ├── packages/
+│   ├── traffic-import/     # HAR/OpenAPI -> Graph IR + credential redaction
 │   ├── graph-ir/           # Shared IR types + Zod validation
 │   ├── sandbox/            # SandboxDriver interface + DockerDriver
 │   └── canvas-engine/      # Livewire visual canvas (nodes, edges, overlays)
@@ -287,7 +290,8 @@ livewire/
 │   ├── livewire.sqlite     # Runtime persistence (gitignored)
 │   └── sync.sqlite         # Yjs room state (gitignored)
 ├── scripts/
-│   └── collab-proof.mjs    # Collab proof test
+│   ├── collab-proof.mjs    # Collab proof test
+│   └── traffic-import-proof.mjs  # Import fixtures and Play them on the runtime
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 └── README.md
@@ -373,6 +377,58 @@ Patch schema (`@livewire/graph-ir`, `applyGraphPatch`):
 ```
 
 Ops: `add_node`, `replace_node`, `remove_node`, `add_edge`, `replace_edge`, `remove_edge`, `set_entry` (max 100). Spec: `.kiro/specs/ai-graph-patch/`. The key-on path has not been tested against a live model yet.
+
+## Traffic import (HAR, OpenAPI, Chrome extension)
+
+Turn observed or described HTTP traffic into a runnable graph, then press Play. The graph
+replays the recorded (or documented) responses locally in the runtime. It does **not** call
+the original servers, and it is **not** design-to-code or Remix-the-Web: no page HTML or CSS
+is read, and no frontend code is generated.
+
+Shape of the output: `ingress` (method, URL, redacted headers, body as the default payload)
+→ `branch` on method + path (only when several items are selected) → one `handler`
+(recorded response body) → `response` (recorded status) per route, plus a 404 fallback.
+Two recordings of the same method + path become variants selected by `payload.status`.
+
+### Import a file in the studio
+
+Click **Import** in the toolbar, choose a `.har`, an OpenAPI 3 `.json`/`.yaml`, or a graph JSON
+file, tick the entries to import, and click **Import to canvas**. The default payload is the
+first selected request. Edit `method` and `path` in the payload to hit other routes.
+
+### Credential redaction
+
+Default: on. `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, and any header,
+query, form or JSON key whose name contains api-key, token, secret, password, bearer,
+credential, session, signature or auth get the value `[REDACTED]`. `Bearer x`/`Basic x` text
+and `user:pass@` URLs are redacted too. The **Include credentials** checkbox (unchecked by
+default, in both the extension and the studio) turns this off. Redaction is name-based, so
+review a graph before sharing it.
+
+### Chrome extension (Manifest V3, DevTools panel)
+
+```bash
+pnpm install
+pnpm --filter @livewire/traffic-capture build     # bundles build/panel.js
+```
+
+1. Open `chrome://extensions`, enable **Developer mode**.
+2. **Load unpacked** and choose `extensions/traffic-capture`.
+3. Open DevTools on any page (F12), reload the page, and open the **Livewire** tab.
+4. Tick the requests to import. Leave **Include credentials** off unless you need them.
+5. **Download graph JSON**, then in the studio use **Import** and pick the file.
+
+The extension requests no permissions and no host access. It only listens to
+`chrome.devtools.network` while DevTools is open. You can also load a HAR/OpenAPI file in the panel.
+
+### Proofs
+
+```bash
+pnpm --filter @livewire/traffic-import test       # redaction + HAR/OpenAPI -> compileGraph
+node scripts/traffic-import-proof.mjs             # imports fixtures and Plays them on the runtime (:8787)
+```
+
+Fixtures (`packages/traffic-import/fixtures/`) use fake values such as `secret-example` and `cookie-example`.
 
 ## Stack
 

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Livewire Traffic Capture",
+  "version": "0.1.0",
+  "description": "Select captured HTTP requests (or a HAR / OpenAPI file) and turn them into a runnable Livewire graph. Credentials are redacted by default.",
+  "devtools_page": "devtools.html",
+  "minimum_chrome_version": "110",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

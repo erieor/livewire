@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Livewire Traffic Capture</title>
+  <style>
+    body { font: 12px system-ui, sans-serif; margin: 0; background: #0d1117; color: #d0d7de; }
+    header { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #2a2d3a; flex-wrap: wrap; }
+    button { background: #f97316; color: #fff; border: 0; border-radius: 4px; padding: 5px 10px; cursor: pointer; }
+    button.secondary { background: transparent; border: 1px solid #52525b; color: #d0d7de; }
+    button:disabled { opacity: .4; cursor: default; }
+    label { cursor: pointer; }
+    #creds-note { color: #eab308; }
+    #list { padding: 4px 12px; }
+    .row { display: flex; gap: 8px; padding: 3px 0; font-family: ui-monospace, monospace; border-bottom: 1px solid #1c2128; }
+    .m { width: 52px; color: #f97316; } .s { width: 32px; color: #86efac; }
+    #msg { padding: 6px 12px; color: #93c5fd; }
+    .hint { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>⚡ Livewire import</strong>
+    <button id="all" class="secondary">Select all</button>
+    <button id="none" class="secondary">None</button>
+    <button id="clear" class="secondary">Clear list</button>
+    <label>
+      <span class="hint">Import file:</span>
+      <input type="file" id="file" accept=".har,.json,.yaml,.yml"></label>
+    <label title="Off by default. When off, Authorization, Cookie, Set-Cookie and token/api-key values become [REDACTED].">
+      <input type="checkbox" id="creds"> Include credentials</label>
+    <span id="creds-note" hidden>Credentials will be written into the graph file.</span>
+    <button id="download" disabled>Download graph JSON</button>
+  </header>
+  <div id="msg" class="hint">Browse with this DevTools window open. Requests appear below. Select some, then download the graph and use Import in the Livewire studio. Only HTTP request/response data is read, never page HTML or CSS.</div>
+  <div id="list"></div>
+  <script src="build/panel.js"></script>
+</body>
+</html>

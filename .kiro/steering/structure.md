@@ -16,7 +16,8 @@ livewire/
 │   │   ├── canvas-engine/      # Custom visual canvas engine spec
 │   │   ├── ai-graph-patch/     # Optional key-gated chat/vision -> Graph IR patches
 │   │   ├── persist-and-publish/ # Persistence + publishable playable pages
-│   │   └── realtime-collab/    # Yjs multiplayer collab spec
+│   │   ├── realtime-collab/    # Yjs multiplayer collab spec
+│   │   └── traffic-import/     # HAR/OpenAPI/DevTools traffic -> Graph IR
 │   └── hooks/                  # Automated check hooks (JSON)
 ├── apps/
 │   ├── studio/                 # Next.js 15 app (canvas + SSE consumer)
@@ -33,11 +34,14 @@ livewire/
 │   └── sync/                   # y-websocket server + Yjs persistence
 │       ├── src/index.ts        # Entry point: HTTP + WebSocket server on port 8788
 │       └── src/db.ts           # libsql client, sync_rooms table, loadRoom/saveRoom
+├── extensions/
+│   └── traffic-capture/        # MV3 DevTools panel (manifest.json, panel.html, src/panel.ts)
 ├── packages/
 │   ├── graph-ir/               # Shared IR types, Zod schema, compile()
 │   │   └── src/index.ts
 │   ├── sandbox/                # SandboxDriver interface + DockerDriver
 │   │   └── src/index.ts
+│   ├── traffic-import/         # HAR/OpenAPI -> Graph IR, credential redaction, fixtures, tests
 │   └── canvas-engine/          # Livewire visual canvas (nodes, edges, overlays)
 │       └── src/
 │           ├── LivewireCanvas.tsx
@@ -64,7 +68,7 @@ livewire/
 - Internal packages are referenced via workspace protocol: `"@livewire/graph-ir": "workspace:*"`.
 - All TypeScript is compiled with `"strict": true`.
 - Runtime and studio are started independently (`pnpm --filter runtime dev`, `pnpm --filter studio dev`), or together via `pnpm dev` from root.
-- No circular dependencies between packages. Dependency direction: `sandbox` → none; `graph-ir` → none; `canvas-engine` → `graph-ir`; `runtime` → `graph-ir`, `sandbox`; `studio` → `graph-ir`, `canvas-engine`; `sync` → none.
+- No circular dependencies between packages. Dependency direction: `sandbox` → none; `graph-ir` → none; `canvas-engine` → `graph-ir`; `runtime` → `graph-ir`, `sandbox`; `studio` → `graph-ir`, `canvas-engine`; `sync` → none; `traffic-import` → none at runtime (`graph-ir` types and tests only); `studio` and `extensions/traffic-capture` → `traffic-import`.
 - Environment variables live in `.env` files at the app level, never committed (covered by `.gitignore`).
 - All source files use `.ts` or `.tsx`; no `.js` in `src/`.
 - Persistence: SQLite (`data/livewire.sqlite`) is the default on-disk store for the runtime. The sync service uses `data/sync.sqlite`. Both are gitignored.

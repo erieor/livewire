@@ -14,6 +14,7 @@ interface ToolbarProps {
   onSave?: () => void;
   onOpen?: () => void;
   onPublish?: () => void;
+  onImport?: () => void;
   docName?: string | null;
   error: string | null;
   collabConnected?: boolean;
@@ -31,6 +32,7 @@ export default function Toolbar({
   onSave,
   onOpen,
   onPublish,
+  onImport,
   docName,
   error,
   collabConnected,
@@ -81,6 +83,18 @@ export default function Toolbar({
                      border border-zinc-700 hover:border-zinc-500 transition-colors"
         >
           Open
+        </button>
+      )}
+
+      {/* Import HAR / OpenAPI / graph JSON */}
+      {onImport && (
+        <button
+          onClick={onImport}
+          title="Import a HAR, OpenAPI 3 file, or Livewire graph JSON"
+          className="text-zinc-400 hover:text-zinc-200 text-xs px-3 py-1.5 rounded
+                     border border-zinc-700 hover:border-zinc-500 transition-colors"
+        >
+          Import
         </button>
       )}
 

@@ -5,6 +5,7 @@ node_modules/
 dist/
 .next/
 out/
+extensions/traffic-capture/build/
 
 # Environment variables
 .env

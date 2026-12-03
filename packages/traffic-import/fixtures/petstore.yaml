@@ -1,0 +1,54 @@
+openapi: 3.0.3
+info: { title: Pets, version: "1" }
+servers:
+  - url: https://pets.example.invalid/v1
+paths:
+  /pets:
+    get:
+      summary: List pets
+      parameters:
+        - { name: limit, in: query, example: 2, schema: { type: integer } }
+        - { name: api_key, in: query, required: true, example: apikey-example, schema: { type: string } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Pet" }
+    post:
+      summary: Add pet
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewPet" }
+      responses:
+        "201":
+          description: created
+          content:
+            application/json:
+              example: { id: 7, name: Rex }
+  /pets/{petId}:
+    get:
+      summary: Get pet
+      parameters:
+        - { name: petId, in: path, required: true, schema: { type: integer, example: 7 } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pet" }
+components:
+  schemas:
+    Pet:
+      type: object
+      properties:
+        id: { type: integer, example: 7 }
+        name: { type: string, example: Rex }
+    NewPet:
+      type: object
+      properties:
+        name: { type: string, example: Rex }
+        password: { type: string, example: password-example }

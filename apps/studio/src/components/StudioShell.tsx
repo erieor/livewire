@@ -38,6 +38,7 @@ import OpenDocumentModal from "./OpenDocumentModal";
 import PublishModal from "./PublishModal";
 import CollabCursors from "./CollabCursors";
 import AiChatPanel from "./AiChatPanel";
+import ImportModal from "./ImportModal";
 import { graphToCanvas } from "@/lib/graphConvert";
 import type { GraphIR } from "@livewire/graph-ir";
 
@@ -63,6 +64,7 @@ export default function StudioShell() {
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showOpenModal, setShowOpenModal] = useState(false);
   const [showPublishModal, setShowPublishModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
 
   // AI chat (optional, key-gated). Off by default; nothing here runs unless opened.
@@ -158,6 +160,19 @@ export default function StudioShell() {
       setNodes(next.nodes);
       setEdges(next.edges);
       setSelectedNodeId(null);
+    },
+    [setNodes, setEdges]
+  );
+
+  const handleImportGraph = useCallback(
+    (graph: GraphIR, importedPayload?: unknown) => {
+      const prev = latest.current;
+      setAiUndo({ nodes: prev.nodes, edges: prev.edges });
+      const next = graphToCanvas(graph, []);
+      setNodes(next.nodes);
+      setEdges(next.edges);
+      setSelectedNodeId(null);
+      if (importedPayload !== undefined) setPayload(JSON.stringify(importedPayload, null, 2));
     },
     [setNodes, setEdges]
   );
@@ -504,6 +519,7 @@ export default function StudioShell() {
         onSave={() => setShowSaveModal(true)}
         onOpen={() => setShowOpenModal(true)}
         onPublish={() => setShowPublishModal(true)}
+        onImport={() => setShowImportModal(true)}
         docName={docName}
         error={error}
         collabConnected={collabConnected}
@@ -585,6 +601,12 @@ export default function StudioShell() {
         <OpenDocumentModal
           onOpen={handleOpen}
           onClose={() => setShowOpenModal(false)}
+        />
+      )}
+      {showImportModal && (
+        <ImportModal
+          onImport={handleImportGraph}
+          onClose={() => setShowImportModal(false)}
         />
       )}
       {showPublishModal && (
