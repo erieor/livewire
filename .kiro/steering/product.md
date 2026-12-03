@@ -24,6 +24,7 @@ Livewire is a developer studio where **the canvas is the runtime**. A developer 
 - No .github/workflows CI files
 - No required login. Auth.js + GitHub OAuth is allowed only as an optional feature that is OFF unless `AUTH_SECRET`, `AUTH_GITHUB_ID`, and `AUTH_GITHUB_SECRET` are all set (spec: `.kiro/specs/auth-optional/`). Never invent or commit OAuth credentials; no paid auth vendors.
 - No Remix-the-Web / design-to-code via any surface, including a browser extension. A Manifest V3 **traffic-import** extension is allowed: it reads selected HTTP request/response data (DevTools network, HAR, OpenAPI) and imports it as a Graph IR. It must never capture page HTML/CSS or generate frontend code, and it redacts credentials by default (spec: `.kiro/specs/traffic-import/`). Yjs multiplayer is implemented (see realtime-collab).
+- Collaborator invites, document ownership and per-document secrets are optional and must never put a login wall in front of Play, save, open, publish, fork, collab, or import. Invites need auth enabled; secrets need `LIVEWIRE_MASTER_KEY`. Never invent or commit OAuth credentials or master keys (specs: `.kiro/specs/collab-invites/`, `document-secrets/`).
 - Chat/vision AI is allowed only as optional, key-gated, and OFF when no user-supplied key exists (`OPENROUTER_API_KEY` or an in-memory key typed in the panel; spec: `.kiro/specs/ai-graph-patch/`). Its output is a validated Graph IR patch applied to the canvas, never generated frontend code. Never invent or commit keys; no paid model budgets are provisioned by the project.
 
 ## Users

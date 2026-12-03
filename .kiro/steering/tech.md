@@ -18,6 +18,9 @@
 | AI (optional) | OpenRouter via studio route handlers | `apps/studio/src/app/api/ai/*`; off unless `OPENROUTER_API_KEY` set or key typed in panel; patch schema in `packages/graph-ir` |
 | Traffic import | `packages/traffic-import` + `extensions/traffic-capture` (MV3) | HAR / OpenAPI 3 / DevTools requests -> Graph IR. Redaction on by default. `yaml` is the only runtime dependency. No host permissions; never reads page HTML/CSS |
 | Node catalog | `apps/runtime/src/executor/*` | `http_call` (runtime-side proxy, SSRF-guarded), `delay` (cap 10 s), `join`, `state`/`table` (SQLite per `docId`), `param`, `machine_state` + `graph.kind: "state_machine"`, `tool_call`. Specs: `.kiro/specs/node-catalog/`, `.kiro/specs/live-debug/` |
+| Share / history | `apps/runtime/src/routes/{publish,documents}.ts`, `store/revisions.ts` | Fork a published page (`POST /published/:slug/fork`), revisions on create/save/publish/fork/restore (`document_revisions`, newest 100 kept). Specs: `.kiro/specs/fork-published/`, `document-revisions/` |
+| Collaborators | `apps/runtime/src/auth/*`, `routes/collaborators.ts` | owner/editor/viewer by GitHub login or id. Only when auth is enabled; `503 {enabled:false}` otherwise. Spec: `.kiro/specs/collab-invites/` |
+| Secrets | `apps/runtime/src/secrets/*`, `routes/secrets.ts` | AES-256-GCM, HKDF-SHA256 per record, master key only from `LIVEWIRE_MASTER_KEY` (or dev-only `LIVEWIRE_MASTER_KEY_FILE`). OFF without a key. Spec: `.kiro/specs/document-secrets/` |
 | Persistence | @libsql/client + better-sqlite3 | SQLite default (`data/livewire.sqlite`, `data/sync.sqlite`); libsql remote when LIBSQL_URL is set |
 
 ## Key Constraints
@@ -44,6 +47,14 @@
 - Credentials (Authorization, Cookie, Set-Cookie, Proxy-Authorization, and names matching api-key, token, secret, password, bearer, session, auth) become `[REDACTED]` unless the user ticks "Include credentials". Unchecked is the default.
 - Imported graphs replay recorded/documented responses (handler nodes). They never re-hit the original server, which matters because the sandbox runs with `--network none`.
 - This is not design-to-code and not Remix-the-Web.
+
+## Share, accounts, secrets
+
+- **Fork** copies the published snapshot (graph + default payload) into a new document, with no login while auth is off. `allowedParams` is not copied.
+- **Revisions** are written after create, save, publish (with `docId`), fork, and restore. Restore is a write and adds its own revision.
+- **Collaborators / ownership** are enforced only when auth is enabled (`AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`). The studio mints an HMAC actor token at `/api/auth/runtime-token`; the runtime verifies it with the same `AUTH_SECRET` and ignores the header while auth is off. Documents without an owner stay open. `apps/sync` does not check roles yet.
+- **Secrets** are off unless a master key (>= 32 chars) is in the runtime environment. Never commit a key; never return a value from an API; never put secrets on published pages. Values are injected into `http_call`/HTTP `tool_call` header values only (`{{secrets.NAME}}`), for runs that have a `docId`, and scrubbed from all events. Published/webhook runs get none.
+- **Sandbox**: hardened `runc` Docker only. `runsc`/gVisor is not installed on the dev host (it needs a Docker daemon restart); E2B is not required and has no driver.
 
 ## Ports
 

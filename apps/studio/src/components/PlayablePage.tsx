@@ -12,7 +12,7 @@ import "@xyflow/react/dist/style.css";
 import { LivewireCanvas, useRunOverlay } from "@livewire/canvas-engine";
 import type { GraphIR } from "@livewire/graph-ir";
 import EventLog, { type LogEntry } from "./EventLog";
-import { getRuntimeUrl } from "@/lib/api";
+import { forkPublished, getRuntimeUrl } from "@/lib/api";
 
 // ---------------------------------------------------------------------------
 // Convert GraphIR → ReactFlow nodes/edges (read-only display)
@@ -123,6 +123,20 @@ export default function PlayablePage({
 }: PlayablePageProps) {
   const graph = graphRaw as GraphIR;
   const { nodes: initialNodes, edges: initialEdges } = graphToReactFlow(graph);
+
+  const [forking, setForking] = useState(false);
+  const [forkError, setForkError] = useState<string | null>(null);
+  const handleFork = useCallback(async () => {
+    setForking(true);
+    setForkError(null);
+    try {
+      const { docId } = await forkPublished(slug);
+      window.location.assign(`/?doc=${encodeURIComponent(docId)}`);
+    } catch (err) {
+      setForkError(err instanceof Error ? err.message : String(err));
+      setForking(false);
+    }
+  }, [slug]);
 
   const [nodes, , ] = useNodesState(initialNodes);
   const [edges, , ] = useEdgesState(initialEdges);
@@ -273,6 +287,17 @@ export default function PlayablePage({
               : `sandbox: unavailable — ${sandboxReason}`}
           </span>
         )}
+
+        {forkError && <span className="text-red-400 text-xs">{forkError}</span>}
+        <button
+          onClick={() => void handleFork()}
+          disabled={forking}
+          title="Copy this graph into a new editable document"
+          className="text-zinc-400 hover:text-zinc-200 text-xs px-2 py-1 rounded border border-zinc-700
+                     hover:border-zinc-500 disabled:opacity-40 transition-colors"
+        >
+          {forking ? "Forking…" : "Fork"}
+        </button>
 
         {/* Play / Reset */}
         <button

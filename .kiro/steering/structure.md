@@ -19,7 +19,11 @@ livewire/
 │   │   ├── ai-graph-patch/     # Optional key-gated chat/vision -> Graph IR patches
 │   │   ├── persist-and-publish/ # Persistence + publishable playable pages
 │   │   ├── realtime-collab/    # Yjs multiplayer collab spec
-│   │   └── traffic-import/     # HAR/OpenAPI/DevTools traffic -> Graph IR
+│   │   ├── traffic-import/     # HAR/OpenAPI/DevTools traffic -> Graph IR
+│   │   ├── fork-published/     # Fork a published page into an editable document
+│   │   ├── collab-invites/     # Owner/editor/viewer invites by GitHub account (auth on only)
+│   │   ├── document-revisions/ # Snapshots on save/publish, list + restore
+│   │   └── document-secrets/   # Encrypted per-document secrets (off without LIVEWIRE_MASTER_KEY)
 │   └── hooks/                  # Automated check hooks (JSON)
 ├── apps/
 │   ├── studio/                 # Next.js 15 app (canvas + SSE consumer)
@@ -29,9 +33,11 @@ livewire/
 │   │   └── src/lib/            # Graph serializer, SSE client helpers, API client, collab hooks
 │   ├── runtime/                # Hono Node.js server
 │   │   ├── src/index.ts        # Entry point, route registration
-│   │   ├── src/routes/         # /runs, /documents, /publish, /published, /h/:slug
+│   │   ├── src/routes/         # /runs, /documents (+revisions), /publish, /published (+fork), /h/:slug, collaborators, secrets
+│   │   ├── src/auth/           # authz.ts (roles, actor tokens), guard.ts (guardDoc; no-op while auth is off)
+│   │   ├── src/secrets/        # crypto.ts (AES-256-GCM), secretsStore.ts (DB, redaction)
 │   │   ├── src/executor/       # executor (DAG tokens + state machine), nodeHandlers, ssrf, control, resume, params, templating
-│   │   ├── src/store/          # run store + docState (per-document KV/table rows)
+│   │   ├── src/store/          # run store + docState (per-document KV/table rows) + revisions
 │   │   └── src/db/             # libsql client, migrations
 │   └── sync/                   # y-websocket server + Yjs persistence
 │       ├── src/index.ts        # Entry point: HTTP + WebSocket server on port 8788

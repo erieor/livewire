@@ -27,6 +27,26 @@ export interface NodeContext {
   sandbox: SandboxHandle;
   control: RunControl;
   log: (message: string, level?: "info" | "warn" | "error") => void;
+  /** Decrypted document secrets (server-side only; empty when the feature is off or the run has no document). */
+  secrets: ReadonlyMap<string, string>;
+}
+
+const SECRET_REF = /\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+
+/**
+ * Substitute {{secrets.NAME}} in a header value. Secrets are accepted in headers only
+ * (not url/body), and the substituted value is scrubbed from every emitted event.
+ */
+function injectSecrets(value: string, ctx: NodeContext): string {
+  return value.replace(SECRET_REF, (_m, name: string) => {
+    const v = ctx.secrets.get(name);
+    if (v === undefined) {
+      throw new Error(
+        `secret "${name}" is not available (needs a saved document, LIVEWIRE_MASTER_KEY on the runtime, and a stored secret with that name)`
+      );
+    }
+    return v;
+  });
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -128,7 +148,7 @@ async function performHttp(spec: HttpSpec, scope: TemplateScope, ctx: NodeContex
   const headers: Record<string, string> = {};
   if (isObj(spec.headers)) {
     for (const [k, v] of Object.entries(spec.headers)) {
-      const r = renderString(String(v), scope);
+      const r = renderString(injectSecrets(String(v), ctx), scope);
       headers[k] = typeof r === "string" ? r : JSON.stringify(r);
     }
   }

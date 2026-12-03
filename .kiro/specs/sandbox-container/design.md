@@ -111,3 +111,9 @@ executor.ts
 ## Process permissions
 
 The driver shells out to the `docker` CLI as the runtime's own user. That user must reach `/var/run/docker.sock`, which requires the `docker` group on the runtime process itself. Start it with `sg docker -c 'node apps/runtime/dist/index.js'`. `pnpm dev` does not add the group, so a runtime started that way may report `sandbox_unavailable` with a permission-denied reason. The graph still runs on the host process; the event is the honest signal. There is no other backend (no gVisor, no hosted sandbox).
+
+## Hardening in use and gVisor status
+
+Flags: `--rm --detach --network none --memory 128m --cpus 0.5 --cap-drop ALL --security-opt no-new-privileges --pids-limit 128`, no `docker.sock`, no host mounts. Runtime is the default `runc` (`docker info` lists only `runc` and `io.containerd.runc.v2`).
+
+**gVisor (`runsc`) is not installed and was not installed.** Using it would require downloading a binary, registering it in `/etc/docker/daemon.json`, and restarting the Docker daemon, which stops every running container on a shared host. That is a system-wide, hard-to-reverse change, so it was not done. If an operator installs `runsc` and registers it, adding a `--runtime runsc` option to `DockerDriver` is the intended path (not implemented). E2B or any hosted sandbox is not required and there is no E2B driver; if Docker is unavailable the run continues on the host with an honest `sandbox_unavailable` event.

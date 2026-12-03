@@ -1,4 +1,5 @@
 import type { GraphIR } from "@livewire/graph-ir";
+import { redactSecrets } from "../secrets/secretsStore.js";
 import { getDb } from "../db/index.js";
 
 // ---------------------------------------------------------------------------
@@ -59,6 +60,8 @@ export interface RunRecord {
   params: Record<string, unknown>;
   /** Set when this run was started by "rerun from failure". */
   rerunOf?: { runId: string; nodeId: string };
+  /** Decrypted document secrets injected into this run. Server memory only: never persisted or sent. */
+  secretValues?: string[];
   status: RunStatus;
   events: RunEvent[];
   subscribers: Set<(event: RunEvent) => void>;
@@ -131,7 +134,9 @@ export function getRun(runId: string): RunRecord | undefined {
   return store.get(runId);
 }
 
-export function appendEvent(record: RunRecord, event: RunEvent): void {
+export function appendEvent(record: RunRecord, raw: RunEvent): void {
+  // Scrub any injected secret value out of everything that leaves the process.
+  const event = record.secretValues?.length ? redactSecrets(raw, record.secretValues) : raw;
   record.events.push(event);
   for (const sub of record.subscribers) {
     try {

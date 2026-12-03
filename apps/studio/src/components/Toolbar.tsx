@@ -14,6 +14,8 @@ interface ToolbarProps {
   onSave?: () => void;
   onOpen?: () => void;
   onPublish?: () => void;
+  /** History, secrets, collaborators for the open document. */
+  onDocPanel?: () => void;
   onImport?: () => void;
   docName?: string | null;
   error: string | null;
@@ -42,6 +44,7 @@ export default function Toolbar({
   onSave,
   onOpen,
   onPublish,
+  onDocPanel,
   onImport,
   docName,
   error,
@@ -118,6 +121,17 @@ export default function Toolbar({
                      border border-zinc-700 hover:border-zinc-500 transition-colors"
         >
           Open
+        </button>
+      )}
+
+      {onDocPanel && (
+        <button
+          onClick={onDocPanel}
+          title="Revision history, secrets, collaborators"
+          className="text-zinc-400 hover:text-zinc-200 text-xs px-3 py-1.5 rounded
+                     border border-zinc-700 hover:border-zinc-500 transition-colors"
+        >
+          History
         </button>
       )}
 

@@ -13,3 +13,5 @@
 - [x] SB-9: Integrate `DockerDriver` into runtime executor (injected, not hardcoded)
 - [x] SB-10: Verify graceful `sandbox_unavailable` path when Docker is absent
 - [x] SB-11: Document docker-group start (`sg docker`), `pnpm dev` caveat, and honest `sandbox_unavailable` in README and steering
+- [x] SB-gvisor-check: Checked `runsc`: absent, installing needs a Docker daemon restart on a shared host. Not installed; documented in design and README
+- [ ] SB-gvisor-opt-in: `--runtime runsc` option in `DockerDriver` for operators who install gVisor

@@ -2,6 +2,10 @@ import { Hono } from "hono";
 import { customAlphabet } from "nanoid";
 import { getDb } from "../db/index.js";
 import { compileGraph } from "@livewire/graph-ir";
+import { randomUUID } from "crypto";
+import { actorOf, guardDoc } from "../auth/guard.js";
+import { isAuthEnabled } from "../auth/authz.js";
+import { recordRevision } from "../store/revisions.js";
 import { createRun } from "../store/runStore.js";
 import { executeGraph } from "../executor/executor.js";
 import { mergeParamsIntoPayload, resolveParams } from "../executor/params.js";
@@ -37,6 +41,11 @@ publishRouter.post("/publish", async (c) => {
     return c.json({ error: String(err) }, 400);
   }
 
+  if (docId) {
+    const denied = await guardDoc(c, docId, "write");
+    if (denied) return denied;
+  }
+
   const slug = nanoid();
   const now = Date.now();
   const db = await getDb();
@@ -54,6 +63,9 @@ publishRouter.post("/publish", async (c) => {
       now,
     ],
   });
+
+  // Snapshot the document at publish time (no-op when the doc does not exist).
+  if (docId) await recordRevision(docId, "publish", actorOf(c)?.login ?? null);
 
   return c.json({ slug, url: `/p/${slug}` }, 201);
 });
@@ -88,12 +100,46 @@ publishRouter.get("/published/:slug", async (c) => {
   return c.json({
     slug: row["slug"],
     name: row["name"],
-    docId: row["doc_id"],
     graph: JSON.parse(row["graph_json"] as string),
     payload: row["payload"],
     allowedParams: JSON.parse(row["allowed_params"] as string),
     createdAt: row["created_at"],
   });
+});
+
+// ---------------------------------------------------------------------------
+// POST /published/:slug/fork — copy a published page into a new editable document
+// ---------------------------------------------------------------------------
+publishRouter.post("/published/:slug/fork", async (c) => {
+  const slug = c.req.param("slug");
+  const actor = actorOf(c);
+  if (isAuthEnabled() && !actor) {
+    return c.json({ error: "Sign in required to fork into a new document" }, 401);
+  }
+  const db = await getDb();
+  const result = await db.execute({ sql: "SELECT * FROM published WHERE slug = ?", args: [slug] });
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return c.json({ error: `Published page "${slug}" not found` }, 404);
+
+  const graph = JSON.parse(String(row["graph_json"])) as unknown;
+  try {
+    compileGraph(graph);
+  } catch (err) {
+    return c.json({ error: String(err) }, 400);
+  }
+
+  // The document's `params` field holds the trigger payload JSON (as the studio saves it).
+  // allowedParams is a publish-time setting and is not copied; the fork owner picks it again.
+  const id = randomUUID();
+  const now = Date.now();
+  const name = `${String(row["name"])} (fork)`;
+  await db.execute({
+    sql: `INSERT INTO documents (id, name, graph_json, viewport, params, created_at, updated_at, owner_id, owner_login, forked_from)
+          VALUES (?, ?, ?, '{}', ?, ?, ?, ?, ?, ?)`,
+    args: [id, name, JSON.stringify(graph), String(row["payload"]), now, now, actor?.id ?? null, actor?.login ?? null, slug],
+  });
+  await recordRevision(id, "fork", actor?.login ?? null);
+  return c.json({ docId: id, name, forkedFrom: slug }, 201);
 });
 
 // ---------------------------------------------------------------------------

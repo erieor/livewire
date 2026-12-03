@@ -7,6 +7,7 @@ import {
   type RunRecord,
   type RunEvent,
 } from "../store/runStore.js";
+import { loadDecryptedSecrets } from "../secrets/secretsStore.js";
 import { evalWhen } from "./evalWhen.js";
 import { getNodeHandler } from "./nodeHandlers.js";
 import { dropControl, ensureControl, type RunControl } from "./control.js";
@@ -125,6 +126,14 @@ export async function executeGraph(
     dropControl(runId);
     return;
   }
+  // Secrets are injected server-side only, for runs attached to a document, and only
+  // when LIVEWIRE_MASTER_KEY is configured. Values are registered for event redaction
+  // BEFORE the first event is emitted.
+  const secrets: ReadonlyMap<string, string> = record.docId
+    ? await loadDecryptedSecrets(record.docId).catch(() => new Map<string, string>())
+    : new Map<string, string>();
+  record.secretValues = [...secrets.values()];
+
   record.status = "running";
   emit(record, "run_started", {
     graph,
@@ -189,6 +198,7 @@ export async function executeGraph(
         sandbox,
         control,
         log: logFn,
+        secrets,
       });
       let output: unknown;
       if (node.timeoutMs) {

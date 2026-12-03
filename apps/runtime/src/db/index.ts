@@ -122,4 +122,55 @@ async function runMigrations(db: Client): Promise<void> {
   await db.execute(
     `CREATE INDEX IF NOT EXISTS idx_document_rows_doc_tbl ON document_rows (doc_id, tbl, id)`
   );
+
+  // Document ownership + fork provenance (added after v1; ALTER is not idempotent)
+  for (const col of ["owner_id TEXT", "owner_login TEXT", "forked_from TEXT"]) {
+    try {
+      await db.execute(`ALTER TABLE documents ADD COLUMN ${col}`);
+    } catch {
+      /* column already exists */
+    }
+  }
+
+  // Revision history (snapshot of the document after an important write)
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS document_revisions (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      doc_id      TEXT NOT NULL,
+      reason      TEXT NOT NULL,
+      name        TEXT NOT NULL,
+      graph_json  TEXT NOT NULL,
+      viewport    TEXT NOT NULL DEFAULT '{}',
+      params      TEXT NOT NULL DEFAULT '{}',
+      author      TEXT,
+      created_at  INTEGER NOT NULL
+    )
+  `);
+  await db.execute(
+    `CREATE INDEX IF NOT EXISTS idx_document_revisions_doc ON document_revisions (doc_id, id)`
+  );
+
+  // Collaborators (used only when auth is enabled)
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS document_collaborators (
+      doc_id     TEXT NOT NULL,
+      principal  TEXT NOT NULL,
+      role       TEXT NOT NULL,
+      invited_by TEXT,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (doc_id, principal)
+    )
+  `);
+
+  // Encrypted secrets (ciphertext only; see secrets/crypto.ts)
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS document_secrets (
+      doc_id      TEXT NOT NULL,
+      name        TEXT NOT NULL,
+      ciphertext  TEXT NOT NULL,
+      created_at  INTEGER NOT NULL,
+      updated_at  INTEGER NOT NULL,
+      PRIMARY KEY (doc_id, name)
+    )
+  `);
 }

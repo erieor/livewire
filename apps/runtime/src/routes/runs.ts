@@ -16,6 +16,7 @@ import {
   cancelRun,
 } from "../executor/executor.js";
 import { buildResume } from "../executor/resume.js";
+import { guardDoc } from "../auth/guard.js";
 import { mergeParamsIntoPayload, resolveParams } from "../executor/params.js";
 
 export const runsRouter = new Hono();
@@ -80,6 +81,8 @@ runsRouter.post("/runs", async (c) => {
     if (found.rows.length === 0) {
       return c.json({ error: `Document "${rawDocId}" not found` }, 404);
     }
+    const denied = await guardDoc(c, rawDocId, "write");
+    if (denied) return denied;
     docId = rawDocId;
   }
 

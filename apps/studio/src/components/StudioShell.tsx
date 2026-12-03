@@ -21,6 +21,7 @@ import { serializeGraph } from "@/lib/serialize";
 import { CATALOG_BY_TYPE, collectParams } from "@/lib/nodeCatalog";
 import {
   createDocument,
+  authHeaders,
   updateDocument,
   getDocument,
   publishGraph,
@@ -38,6 +39,7 @@ import EventLog, { type LogEntry } from "./EventLog";
 import Toolbar from "./Toolbar";
 import SaveDocumentModal from "./SaveDocumentModal";
 import OpenDocumentModal from "./OpenDocumentModal";
+import DocumentPanelModal from "./DocumentPanelModal";
 import PublishModal from "./PublishModal";
 import CollabCursors from "./CollabCursors";
 import AiChatPanel from "./AiChatPanel";
@@ -70,6 +72,7 @@ export default function StudioShell() {
   const [docName, setDocName] = useState<string | null>(null);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showOpenModal, setShowOpenModal] = useState(false);
+  const [showDocPanel, setShowDocPanel] = useState(false);
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
@@ -435,7 +438,7 @@ export default function StudioShell() {
     try {
       const res = await fetch(`${RUNTIME_URL}/runs`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
         body: JSON.stringify({
           graph,
           payload: parsedPayload,
@@ -563,6 +566,16 @@ export default function StudioShell() {
     [setNodes, setEdges, resetVisualization]
   );
 
+  // Open a document from /?doc=<id> (used by "Fork" on a published page).
+  const openedFromUrl = useRef(false);
+  useEffect(() => {
+    if (openedFromUrl.current) return;
+    const id = new URLSearchParams(window.location.search).get("doc");
+    if (!id) return;
+    openedFromUrl.current = true;
+    handleOpen(id).catch(() => {});
+  }, [handleOpen]);
+
   // ---------------------------------------------------------------------------
   // Publish
   // ---------------------------------------------------------------------------
@@ -606,6 +619,7 @@ export default function StudioShell() {
         onReset={resetVisualization}
         onSave={() => setShowSaveModal(true)}
         onOpen={() => setShowOpenModal(true)}
+        onDocPanel={docId ? () => setShowDocPanel(true) : undefined}
         onPublish={() => setShowPublishModal(true)}
         onImport={() => setShowImportModal(true)}
         docName={docName}
@@ -705,6 +719,13 @@ export default function StudioShell() {
         <OpenDocumentModal
           onOpen={handleOpen}
           onClose={() => setShowOpenModal(false)}
+        />
+      )}
+      {showDocPanel && docId && (
+        <DocumentPanelModal
+          docId={docId}
+          onRestored={() => handleOpen(docId)}
+          onClose={() => setShowDocPanel(false)}
         />
       )}
       {showImportModal && (
