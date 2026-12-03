@@ -11,20 +11,29 @@
 | Graph IR | Shared TypeScript package | `packages/graph-ir` |
 | Sandbox | Shared TypeScript package | `packages/sandbox` |
 | Canvas Engine | `@livewire/canvas-engine` | `packages/canvas-engine`, custom visual layer on @xyflow/react |
-| Container | Docker (SandboxDriver) | Graceful `sandbox_unavailable` if Docker absent |
+| Container | Docker (SandboxDriver): `node:20-alpine`, `--network none --memory 128m --cpus 0.5`, no socket mount | Graceful `sandbox_unavailable` if Docker absent |
 | Streaming | Server-Sent Events (SSE) | Native fetch EventSource in studio |
 | Realtime collab | Yjs CRDT + WebSocket | `y-websocket` server in `apps/sync`; `yjs` + `y-websocket` client in studio |
+| Auth (optional) | next-auth v5 (Auth.js) + GitHub provider | `apps/studio`; off unless `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` are all non-empty |
 | Persistence | @libsql/client + better-sqlite3 | SQLite default (`data/livewire.sqlite`, `data/sync.sqlite`); libsql remote when LIBSQL_URL is set |
 
 ## Key Constraints
 
 - **Runtime is authoritative.** The browser serializes the graph and sends it. The runtime validates, compiles, and executes it. The browser only renders streaming events.
+- **Docker group.** The runtime process must be started with the `docker` group (`sg docker -c 'node apps/runtime/dist/index.js'`) to reach the Docker socket; group membership alone is not enough. `pnpm dev` does not add the group, so it can yield `sandbox_unavailable`. That is honest and expected. Never fake `sandbox_ready`.
 - **SandboxDriver must be real.** The Docker driver must attempt `docker run` with resource limits and no host socket mounted into the sandbox. If Docker is unavailable, emit `sandbox_unavailable` with reason and continue graph execution on the host process.
 - **Graph IR is serializable JSON.** It must be stable across versions; bump `version` field on breaking changes.
 - **No secrets in code.** Use environment variables for any credentials. Secret scan hook enforces this.
 - **TypeScript strict mode** everywhere (`"strict": true`).
 - **Canvas engine is Livewire's.** @xyflow/react is used only as a low-level substrate for pan/zoom, hit-testing, and edge routing. All skins, animations, and inspect UI are owned by packages/canvas-engine.
 - **Persistence survives restarts.** Documents, runs, and published slugs must be loadable after the runtime process restarts.
+
+## Auth (optional)
+
+- Enabled only when `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` are all set and non-empty. Any missing or empty value means auth is off.
+- Auth off: no login, no redirects. Demo, Play, save/open, publish, and collab work as before. `GET /api/auth/status` returns `{"enabled":false}`.
+- Auth on: Auth.js handlers serve `/api/auth/*` (sign-in, sign-out, session) in the studio. The runtime does not check sessions in this milestone.
+- Credentials live in `apps/studio/.env.local` (gitignored). `.env.example` lists names only. The secret-scan hook stays on.
 
 ## Ports
 

@@ -1,5 +1,7 @@
 "use client";
 
+import AuthButton from "./AuthButton";
+
 type RunStatus = "idle" | "starting" | "running" | "finished" | "error";
 type SandboxStatus = "pending" | "ready" | "unavailable";
 
@@ -64,6 +66,8 @@ export default function Toolbar({
       )}
 
       <div className="flex-1" />
+
+      <AuthButton />
 
       {/* Open */}
       {onOpen && (

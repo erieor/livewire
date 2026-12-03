@@ -30,7 +30,8 @@ export class DockerDriver implements SandboxDriver {
       return { available: false, reason: available.reason };
     }
 
-    // 2. docker run --rm -d --network none --memory 128m --cpus 0.5 node:20-alpine sleep 300
+    // 2. docker run --rm --detach --network none --memory 128m --cpus 0.5
+    //      --name livewire-sandbox-<runId> node:20-alpine sleep 300  (30s timeout)
     const result = await spawnDockerRun(runId);
     if (!result.ok) {
       return { available: false, reason: result.reason };
@@ -59,24 +60,12 @@ export class DockerDriver implements SandboxDriver {
 
 ## checkDockerAvailable
 
-```ts
-async function checkDockerAvailable(): Promise<{ ok: boolean; reason: string }> {
-  return new Promise((resolve) => {
-    const child = spawn("docker", ["info"], { stdio: "ignore" });
-    child.on("error", (e) => resolve({ ok: false, reason: e.message }));
-    child.on("close", (code) =>
-      code === 0
-        ? resolve({ ok: true, reason: "" })
-        : resolve({ ok: false, reason: `docker info exited ${code}` })
-    );
-  });
-}
-```
+Runs `docker info` with a 5s timeout. On failure the reason is, in order: a timeout message, `Docker daemon is not running` (stderr mentions "Cannot connect" / "Is the docker daemon"), otherwise the trimmed stderr (for example `permission denied while trying to connect to the Docker daemon socket ...`) or `docker info exited <code>`. A spawn error (docker binary missing) yields the OS error message.
 
 ## spawnDockerRun
 
 ```ts
-// docker run --rm -d --network none --memory 128m --cpus 0.5 node:20-alpine sleep 300
+// docker run --rm --detach --network none --memory 128m --cpus 0.5 --name livewire-sandbox-<runId> node:20-alpine sleep 300
 // Returns containerId (stdout trimmed) or error reason
 ```
 
@@ -118,3 +107,7 @@ executor.ts
 - No `-v /var/run/docker.sock:/var/run/docker.sock` ever.
 - `--rm` ensures the container is removed after stop, leaving no orphaned containers.
 - Memory and CPU limits prevent resource exhaustion on the host.
+
+## Process permissions
+
+The driver shells out to the `docker` CLI as the runtime's own user. That user must reach `/var/run/docker.sock`, which requires the `docker` group on the runtime process itself. Start it with `sg docker -c 'node apps/runtime/dist/index.js'`. `pnpm dev` does not add the group, so a runtime started that way may report `sandbox_unavailable` with a permission-denied reason. The graph still runs on the host process; the event is the honest signal. There is no other backend (no gVisor, no hosted sandbox).

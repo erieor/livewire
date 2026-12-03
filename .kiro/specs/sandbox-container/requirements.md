@@ -43,3 +43,9 @@ The Docker socket (`/var/run/docker.sock`) MUST NOT be mounted into the sandbox 
 
 ### REQ-SB6: Cleanup
 `stop(runId)` MUST terminate and remove the container for that run. Failed stops MUST be logged but MUST NOT throw.
+
+### REQ-SB7: Docker socket permission
+If the runtime process cannot reach the Docker socket (for example it was started without the `docker` group), `docker info` fails with a permission error. The driver MUST return `SandboxHandle { available: false, reason }` carrying that error text, and the runtime MUST emit `sandbox_unavailable` and continue on the host process. The runtime MUST NOT report `sandbox_ready` unless `docker run` succeeded.
+
+### REQ-SB8: Documented start procedure
+README MUST document `sg docker -c 'node apps/runtime/dist/index.js'` and state that `pnpm dev` does not add the docker group.

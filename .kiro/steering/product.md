@@ -20,9 +20,9 @@ Livewire is a developer studio where **the canvas is the runtime**. A developer 
 - No design-to-code, no wireframe-to-UI, no generating frontend pages or production UI code
 - No Remix-the-Web / capturing HTML/CSS from websites into frontend
 - No connector marketplace / thinner n8n
-- No paid E2B, Clerk, Convex, or paid model budgets
+- No paid E2B (Docker is the sandbox; E2B must never be the only one), Clerk, Convex, or paid model budgets
 - No .github/workflows CI files
-- No Auth.js / GitHub OAuth in this first milestone
+- No required login. Auth.js + GitHub OAuth is allowed only as an optional feature that is OFF unless `AUTH_SECRET`, `AUTH_GITHUB_ID`, and `AUTH_GITHUB_SECRET` are all set (spec: `.kiro/specs/auth-optional/`). Never invent or commit OAuth credentials; no paid auth vendors.
 - No browser extension, no Yjs multiplayer, no vision/chat AI in this first milestone
 
 ## Users

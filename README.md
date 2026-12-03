@@ -18,7 +18,7 @@
 
 - Node.js ≥ 20
 - pnpm ≥ 8  (`npm install -g pnpm`)
-- Docker (optional — the runtime works without it; a `sandbox_unavailable` event is emitted instead)
+- Docker (optional — the runtime works without it; a `sandbox_unavailable` event is emitted instead. See [Sandbox](#sandbox) for the docker-group requirement.)
 
 ### Install
 
@@ -46,7 +46,7 @@ pnpm --filter @livewire/runtime build
 pnpm dev
 ```
 
-This starts sync (port 8788), runtime (port 8787), and studio (port 3000) concurrently.
+This starts sync (port 8788), runtime (port 8787), and studio (port 3000) concurrently. The runtime inherits your shell's groups; for a real Docker sandbox see [Sandbox](#sandbox).
 
 **Or start each service individually:**
 
@@ -82,7 +82,7 @@ pnpm --filter @livewire/studio dev
 5. The studio POSTs the graph + payload to the runtime.
 6. Watch nodes light up in orange as they execute, edges turn orange as they fire.
 7. The Event Log at the bottom shows every `node_entered`, `edge_fired`, `node_exited`, and `run_finished` event.
-8. If Docker is not installed you'll see a yellow `Sandbox: unavailable` badge — the graph still executes on the server process.
+8. If the sandbox cannot start (Docker missing, or the runtime lacks docker-group access) you'll see a yellow `Sandbox: unavailable` badge. The graph still executes on the server process.
 
 ---
 
@@ -272,7 +272,8 @@ livewire/
 ├── .kiro/
 │   ├── steering/           # product.md, tech.md, structure.md
 │   ├── specs/              # livewire-studio/, graph-ir-runtime/, sandbox-container/,
-│   │                       # canvas-engine/, persist-and-publish/, realtime-collab/
+│   │                       # canvas-engine/, persist-and-publish/, realtime-collab/,
+│   │                       # auth-optional/
 │   └── hooks/              # Automated checks (secret-scan, typecheck)
 ├── apps/
 │   ├── studio/             # Next.js 15 canvas surface (port 3000)
@@ -296,13 +297,53 @@ livewire/
 
 ## Sandbox
 
-The runtime attempts to start a Docker container for every run:
-- Image: `node:20-alpine`
-- Flags: `--rm --network none --memory 128m --cpus 0.5`
-- No `/var/run/docker.sock` mount
+For every run the runtime asks `DockerDriver` (`packages/sandbox`) to start a container. The container is the execution target for `code` nodes. All other node types are evaluated by the runtime process itself.
 
-If Docker is unavailable, `sandbox_unavailable` is emitted with the reason and the graph continues
-executing on the host process. This is the expected behaviour in environments without Docker.
+**When Docker works**, the runtime emits `sandbox_ready` and starts the container with:
+
+- image `node:20-alpine` (must already be pulled; `docker pull node:20-alpine`)
+- `--rm --detach --network none --memory 128m --cpus 0.5`
+- no `/var/run/docker.sock` mount (and no other host mounts)
+
+The container is stopped when the run ends.
+
+**When Docker does not work**, the runtime emits `sandbox_unavailable` with a `reason` string, and the graph still executes on the host Node.js process. `code` nodes then return their input unchanged and log that the sandbox was unavailable. This is expected behaviour, not a hidden fallback: the event stream and the studio badge say so. Causes include: Docker not installed, daemon not running, the runtime process lacking permission on the Docker socket, `node:20-alpine` missing and not pullable, or a start timeout. The `reason` is the error text from `docker info` / `docker run`.
+
+### Starting the runtime with Docker access
+
+Being a member of the `docker` group is not enough. A process only gets the group if it was started with it. A runtime started from a shell that was opened before you were added to the group (or by a service manager without the group) gets `permission denied while trying to connect to the Docker daemon socket` from `docker info`, and emits `sandbox_unavailable`.
+
+From the repo root, after building the packages:
+
+```bash
+sg docker -c 'node apps/runtime/dist/index.js'
+```
+
+Any equivalent works: `newgrp docker` then start the runtime, or log out and back in.
+
+`pnpm dev` runs sync, runtime, and studio under one `concurrently` process, so the runtime inherits that shell's groups. Nothing in the scripts adds the `docker` group. If your shell lacks it, `pnpm dev` gives you a runtime that reports `sandbox_unavailable`. For a real sandbox, start the runtime separately with `sg docker` as above (and run sync and studio individually or via `pnpm --filter`), or start the whole `pnpm dev` under `sg docker -c 'pnpm dev'`.
+
+To check what a runtime got, run a graph and look for `sandbox_ready` or `sandbox_unavailable` (with its reason) in the event stream or the Event Log.
+
+---
+
+## Optional sign-in (Auth.js + GitHub)
+
+Authentication is off by default and nothing in the studio or runtime requires a login. It turns on only when all three variables are set and non-empty in the studio's environment (for example `apps/studio/.env.local`, which is gitignored):
+
+| Variable | Meaning |
+|---|---|
+| `AUTH_SECRET` | Auth.js session signing secret (generate your own random value) |
+| `AUTH_GITHUB_ID` | Client ID of your own GitHub OAuth App |
+| `AUTH_GITHUB_SECRET` | Client secret of that OAuth App |
+
+`.env.example` lists the names with blank values. If any one is unset or empty, auth stays off.
+
+```bash
+curl http://localhost:3000/api/auth/status   # {"enabled":false} or {"enabled":true}
+```
+
+When enabled, the toolbar shows "Sign in with GitHub" / "Sign out" and Auth.js serves `/api/auth/*`. The GitHub OAuth App callback URL is `http://localhost:3000/api/auth/callback/github`. The runtime does not check sessions yet; sign-in does not gate Play, save, publish, or collab.
 
 ---
 
