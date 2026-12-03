@@ -7,6 +7,8 @@ export interface NodeOverlay {
   completed: boolean;
   /** Node threw an error */
   hasError: boolean;
+  /** Failure message (from node_failed) */
+  error?: string;
   /** Value that entered the node */
   input?: unknown;
   /** Value that exited the node */

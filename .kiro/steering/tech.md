@@ -11,12 +11,13 @@
 | Graph IR | Shared TypeScript package | `packages/graph-ir` |
 | Sandbox | Shared TypeScript package | `packages/sandbox` |
 | Canvas Engine | `@livewire/canvas-engine` | `packages/canvas-engine`, custom visual layer on @xyflow/react |
-| Container | Docker (SandboxDriver): `node:20-alpine`, `--network none --memory 128m --cpus 0.5`, no socket mount | Graceful `sandbox_unavailable` if Docker absent |
+| Container | Docker (SandboxDriver): `node:20-alpine`, `--network none --memory 128m --cpus 0.5 --cap-drop ALL --security-opt no-new-privileges --pids-limit 128`, no socket mount | Graceful `sandbox_unavailable` if Docker absent |
 | Streaming | Server-Sent Events (SSE) | Native fetch EventSource in studio |
 | Realtime collab | Yjs CRDT + WebSocket | `y-websocket` server in `apps/sync`; `yjs` + `y-websocket` client in studio |
 | Auth (optional) | next-auth v5 (Auth.js) + GitHub provider | `apps/studio`; off unless `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` are all non-empty |
 | AI (optional) | OpenRouter via studio route handlers | `apps/studio/src/app/api/ai/*`; off unless `OPENROUTER_API_KEY` set or key typed in panel; patch schema in `packages/graph-ir` |
 | Traffic import | `packages/traffic-import` + `extensions/traffic-capture` (MV3) | HAR / OpenAPI 3 / DevTools requests -> Graph IR. Redaction on by default. `yaml` is the only runtime dependency. No host permissions; never reads page HTML/CSS |
+| Node catalog | `apps/runtime/src/executor/*` | `http_call` (runtime-side proxy, SSRF-guarded), `delay` (cap 10 s), `join`, `state`/`table` (SQLite per `docId`), `param`, `machine_state` + `graph.kind: "state_machine"`, `tool_call`. Specs: `.kiro/specs/node-catalog/`, `.kiro/specs/live-debug/` |
 | Persistence | @libsql/client + better-sqlite3 | SQLite default (`data/livewire.sqlite`, `data/sync.sqlite`); libsql remote when LIBSQL_URL is set |
 
 ## Key Constraints
@@ -72,12 +73,21 @@ apps/sync              — y-websocket server, Yjs room persistence (SQLite), pr
 
 ## Runtime execution model
 
-1. `POST /runs` — accept `{ graph: GraphIR, payload: unknown }`, return `{ runId }`.
-2. `GET /runs/:id/events` — SSE stream for the run.
-3. Graph executor walks the IR depth-first from the entry node, calling each node's handler.
-4. Each node handler receives `(nodeConfig, inputValue, runContext)` and returns an output value.
-5. Branch nodes evaluate the `when` expression of each outgoing edge; first truthy edge wins.
+1. `POST /runs` — accept `{ graph: GraphIR, payload: unknown, params?: object, docId?: string }`, return `{ runId }`. `docId` attaches the run to a saved document (needed by `state`/`table`).
+2. `GET /runs/:id/events` — SSE stream for the run. `GET /runs/:id` — status snapshot with events.
+3. `kind: "dag"`: token/activation executor. Nodes run concurrently; a non-join node runs once on its first fired incoming edge; `join` waits for all incoming edges to resolve (dead-path elimination skips untaken branches). `kind: "state_machine"`: one token, guarded transitions, loops allowed up to `maxHops` (default 100, max 1000).
+4. Each node handler receives `(node, inputValue, runContext)` and returns an output value. A thrown error emits `node_failed` and ends the run with `run_error`.
+5. `branch` fires the first truthy edge `when`; other node types fire every truthy edge (`config.fanout` overrides).
 6. All events are appended to both in-memory (for active SSE) and SQLite (for persistence).
+7. Live controls: `POST /runs/:id/{pause,resume,step,cancel}` (cooperative) and `POST /runs/:id/rerun` (from the failed node). Statuses: `pending|running|paused|finished|error|cancelled`.
+
+## Outbound HTTP (SSRF)
+
+- `http_call` and HTTP `tool_call` are performed by the runtime process only, never by the sandbox (`--network none`) or the browser.
+- Every hop is checked: http/https only; no URL credentials; blocked hostnames; DNS resolved and all addresses checked; the connection's own lookup re-checks; max 3 redirects, each re-checked; timeout ≤15 s; response ≤1 MiB.
+- Blocked: loopback, private, link-local/metadata (169.254.0.0/16), CGNAT, multicast/reserved, IPv6 loopback/ULA/link-local, IPv4-mapped IPv6.
+- `LIVEWIRE_HTTP_ALLOW_FAKEIP=1` is an operator opt-in that un-blocks only 198.18.0.0/15 (fake-IP DNS proxies). Off by default.
+- Published/webhook runs never get a `docId`, so visitors cannot read or write a document's state.
 
 ## Persistence model
 

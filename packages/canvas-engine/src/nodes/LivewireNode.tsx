@@ -60,6 +60,62 @@ const PALETTES: Record<string, NodePalette> = {
     glyphBg: "#3b280a",
     icon: "</>",
   },
+  http_call: {
+    bg: "#06141f",
+    border: "#0ea5e9",
+    glyph: "#0ea5e9",
+    glyphBg: "#0c3550",
+    icon: "⇄",
+  },
+  tool_call: {
+    bg: "#18120a",
+    border: "#f59e0b",
+    glyph: "#f59e0b",
+    glyphBg: "#3b280a",
+    icon: "🛠",
+  },
+  delay: {
+    bg: "#1a0f06",
+    border: "#f97316",
+    glyph: "#f97316",
+    glyphBg: "#40210c",
+    icon: "⏱",
+  },
+  join: {
+    bg: "#1a0a1f",
+    border: "#d946ef",
+    glyph: "#d946ef",
+    glyphBg: "#40144d",
+    icon: "⋈",
+  },
+  machine_state: {
+    bg: "#101a06",
+    border: "#84cc16",
+    glyph: "#84cc16",
+    glyphBg: "#26400c",
+    icon: "◉",
+  },
+  state: {
+    bg: "#0c0d24",
+    border: "#6366f1",
+    glyph: "#6366f1",
+    glyphBg: "#1f2150",
+    icon: "🗄",
+  },
+  table: {
+    bg: "#06191d",
+    border: "#06b6d4",
+    glyph: "#06b6d4",
+    glyphBg: "#0c3a44",
+    icon: "▤",
+  },
+  param: {
+    bg: "#1f0a10",
+    border: "#f43f5e",
+    glyph: "#f43f5e",
+    glyphBg: "#4d1422",
+    icon: "🎚",
+  },
 };
 
 const DEFAULT_PALETTE: NodePalette = {
@@ -177,6 +233,7 @@ function LivewireNode({ data, selected }: NodeProps) {
     boxShadow = "0 0 18px rgba(251,146,60,0.65)";
   } else if (ov?.hasError) {
     ringStyle = { outline: "2px solid #ef4444", outlineOffset: "2px" };
+    boxShadow = "0 0 16px rgba(239,68,68,0.55)";
   } else if (ov?.completed) {
     ringStyle = { outline: "1.5px solid #10b981", outlineOffset: "2px" };
   } else if (selected) {
@@ -282,6 +339,37 @@ function LivewireNode({ data, selected }: NodeProps) {
         >
           {d.label}
         </div>
+
+        {/* Param control value */}
+        {d.nodeType === "param" && (
+          <div style={{ fontSize: 10, fontFamily: "monospace", color: "#fda4af", marginTop: 3 }}>
+            {String(d.config?.["name"] ?? "?")} = {JSON.stringify(d.config?.["value"])}
+          </div>
+        )}
+
+        {/* Failure message */}
+        {ov?.hasError && (
+          <div
+            data-testid="node-error"
+            style={{
+              marginTop: 6,
+              fontSize: 10,
+              fontFamily: "monospace",
+              color: "#fca5a5",
+              background: "rgba(127,29,29,0.35)",
+              border: "1px solid #7f1d1d",
+              borderRadius: 6,
+              padding: "3px 6px",
+              maxWidth: 220,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+            title={ov.error}
+          >
+            ✕ {ov.error ?? "failed"}
+          </div>
+        )}
 
         {/* Inspect strip */}
         {hasData && (

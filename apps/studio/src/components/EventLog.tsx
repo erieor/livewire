@@ -19,6 +19,11 @@ const EVENT_COLORS: Record<string, string> = {
   log: "text-zinc-500",
   run_finished: "text-green-300",
   run_error: "text-red-400",
+  node_failed: "text-red-400",
+  run_paused: "text-yellow-300",
+  run_resumed: "text-sky-300",
+  run_step: "text-yellow-200",
+  run_cancelled: "text-zinc-300",
 };
 
 interface EventLogProps {

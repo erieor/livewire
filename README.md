@@ -86,6 +86,43 @@ pnpm --filter @livewire/studio dev
 
 ---
 
+## Node catalog and live debug
+
+Every node below is in the studio palette, has typed fields in the config panel, and executes on the runtime. Specs: `.kiro/specs/node-catalog/`, `.kiro/specs/live-debug/`.
+
+| Node | What it does |
+|---|---|
+| `http_call` | Outbound HTTP made by the **runtime process** (never the sandbox or the browser). `{{payload.x}}`, `{{input.x}}`, `{{params.x}}` work in URL, headers, body. SSRF-guarded (below). HTTP ≥ 400 fails the node unless `failOnStatus` is false. |
+| `delay` | Waits `ms`, capped at **10 000 ms** (larger values are clamped with a warning; negative values fail). |
+| `join` | Waits for incoming edges. `mode: "all"` (default) needs every edge fired; `"settled"` continues if at least one fired. Output is `{ fromNodeId: value }`. |
+| `state` | Per-document key/value (`get`, `set`, `incr`, `delete`, `list`) in SQLite. |
+| `table` | Per-document rows (`insert`, `select`, `clear`) in SQLite. |
+| `param` | Slider / switch / text control. The studio sends all values as `params` on Play; they appear as `payload.params`, and as `params` in transforms and guards. |
+| `machine_state` | A state in a state machine (set **Mode: State machine** in the toolbar). |
+| `tool_call` | Declared tool: `{ name, kind: "http" \| "code", http \| code }`. HTTP tools use the same proxy and SSRF rules. Code tools run in the per-run sandbox, and fail with a clear error when the sandbox is unavailable. |
+
+**State and tables need a saved document.** `state`/`table` use the run's `docId` (the studio sends it once you Save or Open a document). A run with no `docId` fails the node with an explicit message; nothing is written globally. Published pages and webhooks never get a `docId`.
+
+**Graph modes.** `dag`: branches fan out in parallel (a `branch` node takes the first truthy edge; other nodes fire every truthy edge) and `join` merges them. `state_machine`: each node is a state, the first truthy edge guard wins, `final: true` ends it, and loops are allowed up to `maxHops` (default 100, max 1000, set on the entry state). Click an edge to edit its guard (`payload`, `output`, `params`, `hops`, `state` are in scope).
+
+**SSRF rules for outbound HTTP.** http/https only, no credentials in the URL. Loopback, private (10/8, 172.16/12, 192.168/16), link-local and cloud metadata (169.254.0.0/16), CGNAT, multicast/reserved, IPv6 loopback/ULA/link-local, IPv4-mapped IPv6 and metadata hostnames are blocked. DNS is resolved and every address is checked, then re-checked on the connecting socket (anti-rebinding). At most 3 redirects, each re-checked. Timeout 8 s default / 15 s max, response limit 1 MiB. If your DNS returns fake IPs in 198.18.0.0/15 (some egress proxies), start the runtime with `LIVEWIRE_HTTP_ALLOW_FAKEIP=1`; that unblocks only that range.
+
+**Live debug.** While a run is active the toolbar shows Pause / Resume / Step / Cancel. Pause is cooperative: no new node starts, and a running `delay` freezes; a `docker exec` or HTTP request already in flight finishes. Step runs one more node, then stays paused. Cancel ends the run as `cancelled` (never `run_finished`). A node that throws or an `http_call`/tool that fails emits `node_failed`, is highlighted red with the message, and the run ends with `run_error`. **Rerun from failure** (`POST /runs/:id/rerun`, optional `{ "nodeId" }`) starts a new run at the failed node with the input it received. Limits: side effects are not undone, the sandbox is a new container, and a deterministic failure fails again (pass an upstream `nodeId` to re-execute earlier steps).
+
+```bash
+curl -X POST localhost:8787/runs/$RUN/pause     # also: resume, step, cancel, rerun
+curl localhost:8787/runs/$RUN                   # status + events
+```
+
+Proofs (runtime on :8787, studio on :3000):
+
+```bash
+node scripts/v1-nodes-debug-proof.mjs        # API-level checks for every node type and the debug controls
+node scripts/studio-nodes-debug-e2e.mjs      # headless Chrome drives the studio (needs google-chrome)
+```
+
+---
+
 ## Save / open documents
 
 Documents are named graphs stored in SQLite (`data/livewire.sqlite`) and survive restarts.
@@ -306,12 +343,12 @@ For every run the runtime asks `DockerDriver` (`packages/sandbox`) to start a co
 **When Docker works**, the runtime emits `sandbox_ready` and starts the container with:
 
 - image `node:20-alpine` (must already be pulled; `docker pull node:20-alpine`)
-- `--rm --detach --network none --memory 128m --cpus 0.5`
+- `--rm --detach --network none --memory 128m --cpus 0.5 --cap-drop ALL --security-opt no-new-privileges --pids-limit 128`
 - no `/var/run/docker.sock` mount (and no other host mounts)
 
 The container is stopped when the run ends.
 
-**When Docker does not work**, the runtime emits `sandbox_unavailable` with a `reason` string, and the graph still executes on the host Node.js process. `code` nodes then return their input unchanged and log that the sandbox was unavailable. This is expected behaviour, not a hidden fallback: the event stream and the studio badge say so. Causes include: Docker not installed, daemon not running, the runtime process lacking permission on the Docker socket, `node:20-alpine` missing and not pullable, or a start timeout. The `reason` is the error text from `docker info` / `docker run`.
+**When Docker does not work**, the runtime emits `sandbox_unavailable` with a `reason` string, and the graph still executes on the host Node.js process. `code` nodes then return their input unchanged and log that the sandbox was unavailable (code `tool_call`s fail instead). This is expected behaviour, not a hidden fallback: the event stream and the studio badge say so. Causes include: Docker not installed, daemon not running, the runtime process lacking permission on the Docker socket, `node:20-alpine` missing and not pullable, or a start timeout. The `reason` is the error text from `docker info` / `docker run`.
 
 ### Starting the runtime with Docker access
 

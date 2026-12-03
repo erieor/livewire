@@ -73,6 +73,7 @@ export function useRunOverlay(): RunOverlayState & {
           break;
         }
 
+        case "node_failed":
         case "node_error": {
           const nodeId = String(data["nodeId"] ?? "");
           if (!nodeId) break;
@@ -81,7 +82,8 @@ export function useRunOverlay(): RunOverlayState & {
             active: false,
             completed: false,
             hasError: true,
-            input: existing?.input,
+            error: data["error"] === undefined ? undefined : String(data["error"]),
+            input: data["input"] !== undefined ? data["input"] : existing?.input,
             output: undefined,
             activatedAt: existing?.activatedAt,
           });
@@ -102,6 +104,7 @@ export function useRunOverlay(): RunOverlayState & {
         }
 
         case "run_finished":
+        case "run_cancelled":
         case "run_error": {
           // Deactivate all active nodes; settle edges
           for (const [id, ov] of nodeOverlaysRef.current) {

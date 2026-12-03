@@ -198,8 +198,8 @@ export default function PlayablePage({
 
     const SSE_EVENTS = [
       "run_started", "sandbox_ready", "sandbox_unavailable",
-      "node_entered", "node_exited", "edge_fired",
-      "log", "run_finished", "run_error",
+      "node_entered", "node_exited", "node_failed", "edge_fired",
+      "log", "run_finished", "run_error", "run_cancelled",
     ];
 
     for (const evtType of SSE_EVENTS) {
@@ -230,7 +230,7 @@ export default function PlayablePage({
         } catch {
           // ignore
         }
-        if (evtType === "run_finished" || evtType === "run_error") {
+        if (evtType === "run_finished" || evtType === "run_error" || evtType === "run_cancelled") {
           es.close();
           eventSourceRef.current = null;
         }

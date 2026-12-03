@@ -10,7 +10,33 @@ export type NodeType =
   | "handler"
   | "response"
   | "code"
+  | "http_call"
+  | "delay"
+  | "join"
+  | "state"
+  | "table"
+  | "param"
+  | "machine_state"
+  | "tool_call"
   | (string & {});
+
+/** Node types the runtime executes natively. Unknown types run as `handler`. */
+export const KNOWN_NODE_TYPES = [
+  "ingress",
+  "branch",
+  "handler",
+  "transform",
+  "response",
+  "code",
+  "http_call",
+  "delay",
+  "join",
+  "state",
+  "table",
+  "param",
+  "machine_state",
+  "tool_call",
+] as const;
 
 export interface IRNode {
   id: string;
@@ -94,6 +120,25 @@ export const graphIRSchema = z
         code: z.ZodIssueCode.custom,
         message: `Entry node "${val.entry}" does not exist in nodes array`,
       });
+    }
+
+    // param controls: non-empty, unique names (they become keys of `params`)
+    const paramNames = new Set<string>();
+    for (const n of val.nodes) {
+      if (n.type !== "param") continue;
+      const name = String(n.config["name"] ?? "").trim();
+      if (!name) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Param node "${n.id}" needs a non-empty config.name`,
+        });
+      } else if (paramNames.has(name)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Duplicate param name "${name}"`,
+        });
+      }
+      paramNames.add(name);
     }
 
     // No duplicate edge ids

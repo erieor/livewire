@@ -97,4 +97,29 @@ async function runMigrations(db: Client): Promise<void> {
       created_at     INTEGER NOT NULL
     )
   `);
+
+  // Per-document key/value state (state node)
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS document_state (
+      doc_id      TEXT NOT NULL,
+      key         TEXT NOT NULL,
+      value_json  TEXT NOT NULL,
+      updated_at  INTEGER NOT NULL,
+      PRIMARY KEY (doc_id, key)
+    )
+  `);
+
+  // Per-document table rows (table node)
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS document_rows (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      doc_id      TEXT NOT NULL,
+      tbl         TEXT NOT NULL,
+      row_json    TEXT NOT NULL,
+      created_at  INTEGER NOT NULL
+    )
+  `);
+  await db.execute(
+    `CREATE INDEX IF NOT EXISTS idx_document_rows_doc_tbl ON document_rows (doc_id, tbl, id)`
+  );
 }

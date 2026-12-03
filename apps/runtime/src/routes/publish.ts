@@ -4,6 +4,7 @@ import { getDb } from "../db/index.js";
 import { compileGraph } from "@livewire/graph-ir";
 import { createRun } from "../store/runStore.js";
 import { executeGraph } from "../executor/executor.js";
+import { mergeParamsIntoPayload, resolveParams } from "../executor/params.js";
 
 const nanoid = customAlphabet("abcdefghijklmnopqrstuvwxyz0123456789", 8);
 
@@ -163,7 +164,10 @@ publishRouter.post("/h/:slug", async (c) => {
     return c.json({ error: String(err) }, 400);
   }
 
-  const record = createRun(graph, mergedPayload, null);
+  // Published runs are never attached to a document (docId null): visitors cannot
+  // read or write the owner's state/table data. Param nodes use their defaults.
+  const params = resolveParams(graph, undefined);
+  const record = createRun(graph, mergeParamsIntoPayload(mergedPayload, params), null, params);
   void executeGraph(record);
 
   return c.json({ runId: record.runId }, 202);

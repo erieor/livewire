@@ -14,6 +14,8 @@ livewire/
 │   │   ├── graph-ir-runtime/   # IR types + runtime execution spec
 │   │   ├── sandbox-container/  # Docker SandboxDriver spec
 │   │   ├── canvas-engine/      # Custom visual canvas engine spec
+│   │   ├── node-catalog/       # http_call, delay, join, state/table, param, state_machine, tool_call
+│   │   ├── live-debug/         # pause/step/cancel, node_failed, rerun from failure
 │   │   ├── ai-graph-patch/     # Optional key-gated chat/vision -> Graph IR patches
 │   │   ├── persist-and-publish/ # Persistence + publishable playable pages
 │   │   ├── realtime-collab/    # Yjs multiplayer collab spec
@@ -28,8 +30,8 @@ livewire/
 │   ├── runtime/                # Hono Node.js server
 │   │   ├── src/index.ts        # Entry point, route registration
 │   │   ├── src/routes/         # /runs, /documents, /publish, /published, /h/:slug
-│   │   ├── src/executor/       # Graph executor (walks IR, fires events)
-│   │   ├── src/store/          # Hybrid in-memory + SQLite run store
+│   │   ├── src/executor/       # executor (DAG tokens + state machine), nodeHandlers, ssrf, control, resume, params, templating
+│   │   ├── src/store/          # run store + docState (per-document KV/table rows)
 │   │   └── src/db/             # libsql client, migrations
 │   └── sync/                   # y-websocket server + Yjs persistence
 │       ├── src/index.ts        # Entry point: HTTP + WebSocket server on port 8788

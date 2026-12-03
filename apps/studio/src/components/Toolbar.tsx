@@ -2,7 +2,7 @@
 
 import AuthButton from "./AuthButton";
 
-type RunStatus = "idle" | "starting" | "running" | "finished" | "error";
+type RunStatus = "idle" | "starting" | "running" | "paused" | "finished" | "error" | "cancelled";
 type SandboxStatus = "pending" | "ready" | "unavailable";
 
 interface ToolbarProps {
@@ -21,6 +21,16 @@ interface ToolbarProps {
   collabActive?: boolean;
   onToggleAi?: () => void;
   aiOpen?: boolean;
+  /** Live debug controls */
+  onPause?: () => void;
+  onResume?: () => void;
+  onStep?: () => void;
+  onCancel?: () => void;
+  /** Failed node id when the last run failed; enables "Rerun from failure". */
+  failedNodeId?: string | null;
+  onRerun?: () => void;
+  graphKind?: "dag" | "state_machine";
+  onGraphKindChange?: (k: "dag" | "state_machine") => void;
 }
 
 export default function Toolbar({
@@ -39,8 +49,19 @@ export default function Toolbar({
   collabActive,
   onToggleAi,
   aiOpen,
+  onPause,
+  onResume,
+  onStep,
+  onCancel,
+  failedNodeId,
+  onRerun,
+  graphKind = "dag",
+  onGraphKindChange,
 }: ToolbarProps) {
-  const isRunning = runStatus === "starting" || runStatus === "running";
+  const isRunning = runStatus === "starting" || runStatus === "running" || runStatus === "paused";
+  const isPaused = runStatus === "paused";
+  const btn =
+    "text-xs px-2.5 py-1.5 rounded border transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
 
   const sandboxBadge =
     sandboxStatus === "ready"
@@ -69,6 +90,20 @@ export default function Toolbar({
         <span className="text-zinc-400 text-sm font-mono truncate max-w-[180px]" title={docName}>
           {docName}
         </span>
+      )}
+
+      {onGraphKindChange && (
+        <select
+          data-testid="graph-kind"
+          value={graphKind}
+          onChange={(e) => onGraphKindChange(e.target.value as "dag" | "state_machine")}
+          disabled={isRunning}
+          title="DAG: parallel branches + joins. State machine: states, guarded transitions, loops up to maxHops."
+          className="bg-[#0f1117] border border-zinc-700 rounded text-xs text-zinc-300 px-2 py-1.5"
+        >
+          <option value="dag">Mode: DAG</option>
+          <option value="state_machine">Mode: State machine</option>
+        </select>
       )}
 
       <div className="flex-1" />
@@ -160,6 +195,39 @@ export default function Toolbar({
         )}
       </button>
 
+      {/* Live debug controls (visible while a run is active) */}
+      {isRunning && (
+        <div className="flex items-center gap-1" data-testid="debug-controls">
+          {isPaused ? (
+            <button onClick={onResume} data-testid="btn-resume" className={`${btn} border-sky-700 text-sky-300 hover:border-sky-500`}>
+              ▶ Resume
+            </button>
+          ) : (
+            <button onClick={onPause} disabled={runStatus !== "running"} data-testid="btn-pause" className={`${btn} border-yellow-700 text-yellow-300 hover:border-yellow-500`}>
+              ⏸ Pause
+            </button>
+          )}
+          <button onClick={onStep} disabled={!isPaused} data-testid="btn-step" title="Run exactly one more node (or finish the current delay), then stay paused" className={`${btn} border-zinc-600 text-zinc-300 hover:border-zinc-400`}>
+            ⏭ Step
+          </button>
+          <button onClick={onCancel} data-testid="btn-cancel" className={`${btn} border-red-800 text-red-300 hover:border-red-500`}>
+            ■ Cancel
+          </button>
+        </div>
+      )}
+
+      {/* Rerun from failure */}
+      {!isRunning && runStatus === "error" && failedNodeId && onRerun && (
+        <button
+          onClick={onRerun}
+          data-testid="btn-rerun"
+          title={`Start a new run from node "${failedNodeId}" with the input it received`}
+          className={`${btn} border-red-700 text-red-200 hover:border-red-400`}
+        >
+          ↻ Rerun from failure
+        </button>
+      )}
+
       {/* Reset */}
       <button
         onClick={onReset}
@@ -180,6 +248,10 @@ export default function Toolbar({
             ? "bg-red-900 border-red-700 text-red-300"
             : runStatus === "running" || runStatus === "starting"
             ? "bg-orange-900 border-orange-700 text-orange-300"
+            : runStatus === "paused"
+            ? "bg-yellow-900 border-yellow-700 text-yellow-300"
+            : runStatus === "cancelled"
+            ? "bg-zinc-700 border-zinc-500 text-zinc-300"
             : "bg-zinc-800 border-zinc-700 text-zinc-500"
         }`}
       >

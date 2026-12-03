@@ -18,6 +18,7 @@ import {
 
 import { makeDemoNodes, makeDemoEdges } from "@/lib/demoGraph";
 import { serializeGraph } from "@/lib/serialize";
+import { CATALOG_BY_TYPE, collectParams } from "@/lib/nodeCatalog";
 import {
   createDocument,
   updateDocument,
@@ -31,6 +32,8 @@ import { useCollabCanvas } from "@/lib/useCollabCanvas";
 import NodePalette from "./NodePalette";
 import NodeConfigPanel from "./NodeConfigPanel";
 import PayloadEditor from "./PayloadEditor";
+import ParamBar from "./ParamBar";
+import EdgePanel from "./EdgePanel";
 import EventLog, { type LogEntry } from "./EventLog";
 import Toolbar from "./Toolbar";
 import SaveDocumentModal from "./SaveDocumentModal";
@@ -42,7 +45,7 @@ import ImportModal from "./ImportModal";
 import { graphToCanvas } from "@/lib/graphConvert";
 import type { GraphIR } from "@livewire/graph-ir";
 
-type RunStatus = "idle" | "starting" | "running" | "finished" | "error";
+type RunStatus = "idle" | "starting" | "running" | "paused" | "finished" | "error" | "cancelled";
 type SandboxStatus = "pending" | "ready" | "unavailable";
 
 export default function StudioShell() {
@@ -50,6 +53,7 @@ export default function StudioShell() {
   const [edges, setEdges, onEdgesChange] = useEdgesState(makeDemoEdges());
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [payload, setPayload] = useState('{ "kind": "ok" }');
 
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
@@ -57,6 +61,9 @@ export default function StudioShell() {
   const [sandboxReason, setSandboxReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<LogEntry[]>([]);
+  const [runId, setRunId] = useState<string | null>(null);
+  const [failedNodeId, setFailedNodeId] = useState<string | null>(null);
+  const [graphKind, setGraphKind] = useState<GraphIR["kind"]>("dag");
 
   // Document / publish state
   const [docId, setDocId] = useState<string | null>(null);
@@ -148,8 +155,8 @@ export default function StudioShell() {
   latest.current = { nodes, edges };
 
   const getAiGraph = useCallback(
-    (): GraphIR => serializeGraph(latest.current.nodes, latest.current.edges),
-    []
+    (): GraphIR => serializeGraph(latest.current.nodes, latest.current.edges, graphKind),
+    [graphKind]
   );
 
   const applyAiGraph = useCallback(
@@ -159,6 +166,7 @@ export default function StudioShell() {
       const next = graphToCanvas(graph, prev.nodes);
       setNodes(next.nodes);
       setEdges(next.edges);
+      setGraphKind(graph.kind);
       setSelectedNodeId(null);
     },
     [setNodes, setEdges]
@@ -171,6 +179,7 @@ export default function StudioShell() {
       const next = graphToCanvas(graph, []);
       setNodes(next.nodes);
       setEdges(next.edges);
+      setGraphKind(graph.kind);
       setSelectedNodeId(null);
       if (importedPayload !== undefined) setPayload(JSON.stringify(importedPayload, null, 2));
     },
@@ -203,11 +212,31 @@ export default function StudioShell() {
 
   const onNodeClick = useCallback((_evt: React.MouseEvent, node: Node) => {
     setSelectedNodeId(node.id);
+    setSelectedEdgeId(null);
+  }, []);
+
+  const onEdgeClick = useCallback((_evt: React.MouseEvent, edge: Edge) => {
+    setSelectedEdgeId(edge.id);
+    setSelectedNodeId(null);
   }, []);
 
   const onPaneClick = useCallback(() => {
     setSelectedNodeId(null);
+    setSelectedEdgeId(null);
   }, []);
+
+  const handleEdgeWhen = useCallback(
+    (edgeId: string, when: string) => {
+      setEdges((es) =>
+        es.map((e) =>
+          e.id === edgeId
+            ? { ...e, label: when, data: { ...(e.data as Record<string, unknown> | undefined), when: when || undefined } }
+            : e
+        )
+      );
+    },
+    [setEdges]
+  );
 
   // ---------------------------------------------------------------------------
   // Add node from palette
@@ -216,22 +245,14 @@ export default function StudioShell() {
   const handleAddNode = useCallback(
     (nodeType: string) => {
       const id = `${nodeType}-${++nodeCounter.current}`;
-      const labels: Record<string, string> = {
-        ingress: "HTTP Request",
-        branch: "Branch",
-        handler: "Handler",
-        response: "Response",
-        code: "Code",
-      };
+      const entry = CATALOG_BY_TYPE[nodeType];
+      const config = JSON.parse(JSON.stringify(entry?.defaults ?? { label: nodeType })) as Record<string, unknown>;
+      const label = String(config["label"] ?? entry?.label ?? nodeType);
       const newNode: Node = {
         id,
         type: "livewireNode",
         position: { x: 200 + Math.random() * 200, y: 100 + Math.random() * 200 },
-        data: {
-          label: labels[nodeType] ?? nodeType,
-          nodeType,
-          config: { label: labels[nodeType] ?? nodeType },
-        },
+        data: { label, nodeType, config },
       };
       setNodes((ns) => [...ns, newNode]);
     },
@@ -274,6 +295,8 @@ export default function StudioShell() {
     setSandboxReason("");
     setError(null);
     setEvents([]);
+    setRunId(null);
+    setFailedNodeId(null);
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
       eventSourceRef.current = null;
@@ -309,6 +332,18 @@ export default function StudioShell() {
           setSandboxStatus("unavailable");
           setSandboxReason(String(data["reason"] ?? ""));
           break;
+        case "run_paused":
+          setRunStatus("paused");
+          break;
+        case "run_resumed":
+          setRunStatus("running");
+          break;
+        case "node_failed":
+          setFailedNodeId(String(data["nodeId"] ?? ""));
+          break;
+        case "run_cancelled":
+          setRunStatus("cancelled");
+          break;
         case "run_finished":
           setRunStatus("finished");
           break;
@@ -319,6 +354,47 @@ export default function StudioShell() {
       }
     },
     [applyEvent]
+  );
+
+  const openEvents = useCallback(
+    (id: string) => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+      }
+      const es = new EventSource(`${RUNTIME_URL}/runs/${id}/events`);
+      eventSourceRef.current = es;
+
+      const SSE_EVENTS = [
+        "run_started", "sandbox_ready", "sandbox_unavailable",
+        "node_entered", "node_exited", "node_failed", "edge_fired",
+        "log", "run_paused", "run_resumed", "run_step",
+        "run_finished", "run_error", "run_cancelled",
+      ];
+      const TERMINAL = new Set(["run_finished", "run_error", "run_cancelled"]);
+
+      for (const evtType of SSE_EVENTS) {
+        es.addEventListener(evtType, (e: MessageEvent) => {
+          try {
+            const data = JSON.parse(e.data) as Record<string, unknown>;
+            dispatchRunEvent(evtType, data);
+          } catch {
+            // ignore parse errors
+          }
+          if (TERMINAL.has(evtType)) {
+            es.close();
+            eventSourceRef.current = null;
+          }
+        });
+      }
+
+      es.onerror = () => {
+        setRunStatus((s) => (s === "running" || s === "starting" || s === "paused" ? "error" : s));
+        setError("SSE connection lost");
+        es.close();
+        eventSourceRef.current = null;
+      };
+    },
+    [RUNTIME_URL, dispatchRunEvent]
   );
 
   // ---------------------------------------------------------------------------
@@ -351,64 +427,74 @@ export default function StudioShell() {
     setEdges((es) => { currentEdges = es; return es; });
     await new Promise<void>((r) => setTimeout(r, 0));
 
-    const graph = serializeGraph(currentNodes, currentEdges);
+    const graph = serializeGraph(currentNodes, currentEdges, graphKind);
 
-    // POST to runtime
-    let runId: string;
+    // POST to runtime. Param controls are sent explicitly as `params`; docId lets
+    // state/table nodes persist across runs when a document is open.
+    let newRunId: string;
     try {
       const res = await fetch(`${RUNTIME_URL}/runs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ graph, payload: parsedPayload }),
+        body: JSON.stringify({
+          graph,
+          payload: parsedPayload,
+          params: collectParams(currentNodes),
+          ...(docId ? { docId } : {}),
+        }),
       });
       if (!res.ok) {
         const err = (await res.json()) as { error?: string };
         throw new Error(err.error ?? `HTTP ${res.status}`);
       }
       const json = (await res.json()) as { runId: string };
-      runId = json.runId;
+      newRunId = json.runId;
     } catch (err) {
       setError(`Failed to start run: ${String(err)}`);
       setRunStatus("error");
       return;
     }
+    setRunId(newRunId);
+    setFailedNodeId(null);
+    openEvents(newRunId);
+  }, [payload, docId, graphKind, openEvents, setNodes, setEdges, RUNTIME_URL, resetOverlay]);
 
-    // Open SSE
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-    }
+  // ---------------------------------------------------------------------------
+  // Live debug controls + rerun from failure
+  // ---------------------------------------------------------------------------
 
-    const es = new EventSource(`${RUNTIME_URL}/runs/${runId}/events`);
-    eventSourceRef.current = es;
-
-    const SSE_EVENTS = [
-      "run_started", "sandbox_ready", "sandbox_unavailable",
-      "node_entered", "node_exited", "edge_fired",
-      "log", "run_finished", "run_error",
-    ];
-
-    for (const evtType of SSE_EVENTS) {
-      es.addEventListener(evtType, (e: MessageEvent) => {
-        try {
-          const data = JSON.parse(e.data) as Record<string, unknown>;
-          dispatchRunEvent(evtType, data);
-        } catch {
-          // ignore parse errors
+  const control = useCallback(
+    async (action: "pause" | "resume" | "step" | "cancel") => {
+      if (!runId) return;
+      try {
+        const res = await fetch(`${RUNTIME_URL}/runs/${runId}/${action}`, { method: "POST" });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
+          setError(err.error ?? `${action} failed (HTTP ${res.status})`);
         }
-        if (evtType === "run_finished" || evtType === "run_error") {
-          es.close();
-          eventSourceRef.current = null;
-        }
-      });
-    }
+      } catch (err) {
+        setError(`${action} failed: ${String(err)}`);
+      }
+    },
+    [runId, RUNTIME_URL]
+  );
 
-    es.onerror = () => {
-      setRunStatus((s) => (s === "running" || s === "starting" ? "error" : s));
-      setError("SSE connection lost");
-      es.close();
-      eventSourceRef.current = null;
-    };
-  }, [payload, dispatchRunEvent, setNodes, setEdges, RUNTIME_URL, resetOverlay]);
+  const handleRerun = useCallback(async () => {
+    if (!runId) return;
+    setError(null);
+    try {
+      const res = await fetch(`${RUNTIME_URL}/runs/${runId}/rerun`, { method: "POST" });
+      const json = (await res.json()) as { runId?: string; error?: string };
+      if (!res.ok || !json.runId) throw new Error(json.error ?? `HTTP ${res.status}`);
+      // Keep earlier overlays/events: the rerun only re-executes from the failed node.
+      setRunStatus("starting");
+      setFailedNodeId(null);
+      setRunId(json.runId);
+      openEvents(json.runId);
+    } catch (err) {
+      setError(`Rerun failed: ${String(err)}`);
+    }
+  }, [runId, RUNTIME_URL, openEvents]);
 
   // ---------------------------------------------------------------------------
   // Save
@@ -422,7 +508,7 @@ export default function StudioShell() {
       setEdges((es) => { currentEdges = es; return es; });
       await new Promise<void>((r) => setTimeout(r, 0));
 
-      const graph = serializeGraph(currentNodes, currentEdges);
+      const graph = serializeGraph(currentNodes, currentEdges, graphKind);
 
       if (docId) {
         await updateDocument(docId, { name, graph, params: payload });
@@ -433,7 +519,7 @@ export default function StudioShell() {
         setDocName(name);
       }
     },
-    [docId, payload, setNodes, setEdges]
+    [docId, payload, graphKind, setNodes, setEdges]
   );
 
   // ---------------------------------------------------------------------------
@@ -464,6 +550,7 @@ export default function StudioShell() {
       }));
       setNodes(rfNodes);
       setEdges(rfEdges);
+      setGraphKind(doc.graph.kind ?? "dag");
       setDocId(id);
       setDocName(doc.name);
       try {
@@ -488,7 +575,7 @@ export default function StudioShell() {
       setEdges((es) => { currentEdges = es; return es; });
       await new Promise<void>((r) => setTimeout(r, 0));
 
-      const graph = serializeGraph(currentNodes, currentEdges);
+      const graph = serializeGraph(currentNodes, currentEdges, graphKind);
       const result = await publishGraph({
         name,
         graph,
@@ -498,7 +585,7 @@ export default function StudioShell() {
       setPublishedSlug(result.slug);
       return result;
     },
-    [payload, docId, setNodes, setEdges]
+    [payload, docId, graphKind, setNodes, setEdges]
   );
 
   // ---------------------------------------------------------------------------
@@ -506,6 +593,7 @@ export default function StudioShell() {
   // ---------------------------------------------------------------------------
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? null;
+  const selectedEdge = edges.find((e) => e.id === selectedEdgeId) ?? null;
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden">
@@ -526,6 +614,14 @@ export default function StudioShell() {
         collabActive={docId !== null}
         onToggleAi={() => setShowAi((v) => !v)}
         aiOpen={showAi}
+        onPause={() => void control("pause")}
+        onResume={() => void control("resume")}
+        onStep={() => void control("step")}
+        onCancel={() => void control("cancel")}
+        failedNodeId={failedNodeId}
+        onRerun={() => void handleRerun()}
+        graphKind={graphKind}
+        onGraphKindChange={setGraphKind}
       />
 
       {/* Main area */}
@@ -548,6 +644,7 @@ export default function StudioShell() {
               onEdgesChange={handleEdgesChange}
               onConnect={onConnect}
               onNodeClick={onNodeClick}
+              onEdgeClick={onEdgeClick}
               onPaneClick={onPaneClick}
               nodeOverlays={nodeOverlays}
               edgeOverlays={edgeOverlays}
@@ -560,11 +657,14 @@ export default function StudioShell() {
             />
           </div>
 
+          {/* Param controls (slider / switch / text nodes) */}
+          <ParamBar nodes={nodes} onChange={handleUpdateConfig} />
+
           {/* Payload editor */}
           <PayloadEditor
             value={payload}
             onChange={setPayload}
-            disabled={runStatus === "running" || runStatus === "starting"}
+            disabled={runStatus === "running" || runStatus === "starting" || runStatus === "paused"}
           />
 
           {/* Event log */}
@@ -577,6 +677,10 @@ export default function StudioShell() {
           onClose={() => setSelectedNodeId(null)}
           onUpdateConfig={handleUpdateConfig}
         />
+
+        {selectedEdge && (
+          <EdgePanel edge={selectedEdge} onChange={handleEdgeWhen} onClose={() => setSelectedEdgeId(null)} />
+        )}
 
         {showAi && (
           <AiChatPanel

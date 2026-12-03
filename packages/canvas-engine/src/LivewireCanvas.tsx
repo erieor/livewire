@@ -29,6 +29,7 @@ export interface LivewireCanvasProps {
   onEdgesChange?: OnEdgesChange;
   onConnect?: (connection: Connection) => void;
   onNodeClick?: (event: React.MouseEvent, node: Node) => void;
+  onEdgeClick?: (event: React.MouseEvent, edge: Edge) => void;
   onPaneClick?: () => void;
 
   /** Overlay data from useRunOverlay */
@@ -107,6 +108,7 @@ export function LivewireCanvas({
   onEdgesChange,
   onConnect,
   onNodeClick,
+  onEdgeClick,
   onPaneClick,
   nodeOverlays = new Map(),
   edgeOverlays = new Map(),
@@ -126,6 +128,7 @@ export function LivewireCanvas({
       onEdgesChange={readOnly ? undefined : onEdgesChange}
       onConnect={readOnly ? undefined : onConnect}
       onNodeClick={onNodeClick}
+      onEdgeClick={onEdgeClick}
       onPaneClick={onPaneClick}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
@@ -164,6 +167,14 @@ export function LivewireCanvas({
             handler: "#374151",
             response: "#065f46",
             code: "#78350f",
+            http_call: "#0c4a6e",
+            tool_call: "#78350f",
+            delay: "#7c2d12",
+            join: "#701a75",
+            machine_state: "#365314",
+            state: "#312e81",
+            table: "#164e63",
+            param: "#881337",
           };
           return palette[t] ?? "#27272a";
         }}
