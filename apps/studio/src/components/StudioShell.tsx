@@ -685,7 +685,7 @@ export default function StudioShell() {
         failedNodeId={failedNodeId}
         onRerun={() => void handleRerun()}
         graphKind={graphKind}
-        onGraphKindChange={setGraphKind}
+        onGraphKindChange={(k) => { if (!lockedRef.current) setGraphKind(k); }}
         readOnly={locked}
         readOnlyReason={lockReason}
       />

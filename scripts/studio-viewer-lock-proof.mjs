@@ -63,6 +63,11 @@ check("shell shows viewer-lock-banner", shell.includes('data-testid="viewer-lock
 const tb = src("apps/studio/src/components/Toolbar.tsx");
 for (const id of ["btn-save", "btn-publish", "btn-import", "btn-play"]) check(`toolbar ${id} has a testid and is disabled when readOnly`, new RegExp(`data-testid="${id}"`).test(tb));
 check("toolbar Save/Publish/Import/Play/Rerun disabled by readOnly", (tb.match(/disabled=\{readOnly\}|disabled=\{isRunning \|\| readOnly\}/g) ?? []).length >= 5);
+const gk = tb.slice(tb.indexOf('data-testid="graph-kind"'), tb.indexOf("</select>", tb.indexOf('data-testid="graph-kind"')));
+check("toolbar graph-kind is disabled when readOnly or running", /disabled=\{isRunning \|\| readOnly\}/.test(gk));
+check("toolbar graph-kind ignores onChange when readOnly", /if \(!readOnly\) onGraphKindChange\(/.test(gk));
+check("toolbar graph-kind is not disabled unconditionally (editors keep it)", !/disabled=\{(true|readOnly)\}/.test(gk));
+check("shell graph-kind handler fails closed when locked", /onGraphKindChange=\{\(k\) => \{ if \(!lockedRef\.current\) setGraphKind\(k\)/.test(shell));
 check("toolbar has data-testid toolbar + data-readonly", tb.includes('data-testid="toolbar"') && tb.includes("data-readonly"));
 check("palette disables add buttons", /disabled=\{readOnly\}/.test(src("apps/studio/src/components/NodePalette.tsx")));
 check("param bar disables its inputs", (src("apps/studio/src/components/ParamBar.tsx").match(/disabled=\{readOnly\}/g) ?? []).length >= 3);

@@ -104,9 +104,9 @@ export default function Toolbar({
         <select
           data-testid="graph-kind"
           value={graphKind}
-          onChange={(e) => onGraphKindChange(e.target.value as "dag" | "state_machine")}
-          disabled={isRunning}
-          title="DAG: parallel branches + joins. State machine: states, guarded transitions, loops up to maxHops."
+          onChange={(e) => { if (!readOnly) onGraphKindChange(e.target.value as "dag" | "state_machine"); }}
+          disabled={isRunning || readOnly}
+          title={readOnly ? readOnlyReason : "DAG: parallel branches + joins. State machine: states, guarded transitions, loops up to maxHops."}
           className="bg-[#0f1117] border border-zinc-700 rounded text-xs text-zinc-300 px-2 py-1.5"
         >
           <option value="dag">Mode: DAG</option>
