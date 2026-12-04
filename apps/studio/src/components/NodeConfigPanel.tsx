@@ -8,6 +8,8 @@ interface NodeConfigPanelProps {
   node: Node | null;
   onClose: () => void;
   onUpdateConfig: (nodeId: string, config: Record<string, unknown>) => void;
+  /** Viewer lock: inspect only. */
+  readOnly?: boolean;
 }
 
 const INPUT =
@@ -107,7 +109,8 @@ function Field({ spec, config, onChange }: { spec: FieldSpec; config: Record<str
   );
 }
 
-export default function NodeConfigPanel({ node, onClose, onUpdateConfig }: NodeConfigPanelProps) {
+export default function NodeConfigPanel({ node, onClose, onUpdateConfig: updateConfig, readOnly = false }: NodeConfigPanelProps) {
+  const onUpdateConfig: typeof updateConfig = (id, cfg) => { if (!readOnly) updateConfig(id, cfg); };
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -142,7 +145,7 @@ export default function NodeConfigPanel({ node, onClose, onUpdateConfig }: NodeC
   const kind = String(config["kind"] ?? "slider");
 
   return (
-    <div className="w-72 bg-[#1a1d27] border-l border-[#2a2d3a] flex flex-col shrink-0 min-h-0" data-testid="node-config-panel">
+    <div className="w-72 bg-[#1a1d27] border-l border-[#2a2d3a] flex flex-col shrink-0 min-h-0" data-testid="node-config-panel" data-readonly={readOnly ? "true" : "false"}>
       <div className="flex items-center justify-between px-3 py-2 border-b border-[#2a2d3a]">
         <div>
           <div className="text-[10px] uppercase tracking-widest text-zinc-500 font-semibold">{nodeType}</div>
@@ -152,7 +155,7 @@ export default function NodeConfigPanel({ node, onClose, onUpdateConfig }: NodeC
           ×
         </button>
       </div>
-      <div className="flex flex-col flex-1 p-3 gap-3 overflow-y-auto min-h-0">
+      <fieldset disabled={readOnly} className="flex flex-col flex-1 p-3 gap-3 overflow-y-auto min-h-0 min-w-0 border-0 m-0">
         <Field spec={{ path: "label", label: "Label", kind: "text" }} config={config} onChange={change} />
         {entry?.fields.map((f) => (
           <Field key={f.path} spec={f} config={config} onChange={change} />
@@ -194,7 +197,7 @@ export default function NodeConfigPanel({ node, onClose, onUpdateConfig }: NodeC
             Apply
           </button>
         </details>
-      </div>
+      </fieldset>
     </div>
   );
 }

@@ -19,7 +19,10 @@ No endpoint returns a value. List returns names and timestamps. Published pages,
 For a run with a `docId`, when the key is present, `{{secrets.NAME}}` in `http_call` / HTTP `tool_call` **header values** is replaced inside the runtime just before the request. A missing or disabled secret fails the node with a message that names the secret but not its value. Published and webhook runs have no `docId`, so they receive no secrets.
 
 ### REQ-DS7: Redaction
-Every decrypted value injected into a run is registered on the run record and replaced with `[REDACTED]` in every event before it is stored, persisted or streamed (`appendEvent`). Limits: only exact value matches are scrubbed, not transformed copies (for example base64 of the value), and anyone who can run a graph on a document can send its secrets to a public host, so write access to a document means access to its secrets.
+Every decrypted value injected into a run is registered on the run record and replaced with `[REDACTED]` in every event before it is stored, persisted or streamed (`appendEvent`). Besides the exact value, derived forms are scrubbed for values of at least 8 characters: trimmed copy, base64 and base64url, percent and form encoding, JSON string escapes and `\uXXXX` escapes (shorter values: exact match only). Limits: hashes, split or reassembled pieces, compression and other transforms are not detected, and anyone who can run a graph on a document can send its secrets to a public host, so write access to a document means access to its secrets.
 
 ### REQ-DS8: Studio
 The History panel has a Secrets section: names list, write-only add form (password input), delete. When the key is off it says so and offers no form.
+
+### REQ-DS9: Key rotation
+An operator can rotate the master key with a CLI that reads the current key (`LIVEWIRE_MASTER_KEY(_FILE)`) and the previous key (`LIVEWIRE_PREVIOUS_MASTER_KEY(_FILE)`) from the environment only. It re-encrypts each row under the current key, reports counts (`rotated`, `alreadyCurrent`, `failed`, `skipped`) and names of failed rows, never prints keys or values, leaves undecryptable rows untouched, and is idempotent. While both keys are set, run injection decrypts rows on either key. No HTTP endpoint accepts or returns keys. Rotation is OFF when no current key is configured.

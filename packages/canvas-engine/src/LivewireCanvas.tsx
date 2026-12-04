@@ -137,6 +137,9 @@ export function LivewireCanvas({
       fitView={!defaultViewport}
       fitViewOptions={{ padding: 0.3 }}
       defaultViewport={defaultViewport}
+      data-testid="livewire-canvas"
+      data-readonly={readOnly ? "true" : "false"}
+      deleteKeyCode={readOnly ? null : "Backspace"}
       nodesDraggable={!readOnly}
       nodesConnectable={!readOnly}
       elementsSelectable={!readOnly}

@@ -17,6 +17,8 @@ interface Props {
   onApplyGraph: (graph: GraphIR) => void;
   onUndo: () => void;
   canUndo: boolean;
+  /** Viewer lock: patches are never applied. */
+  readOnly?: boolean;
   onClose: () => void;
 }
 
@@ -29,7 +31,7 @@ function patchSummary(patch: unknown): string {
   return `${p.ops?.length ?? 0} edit${p.ops?.length === 1 ? "" : "s"}`;
 }
 
-export default function AiChatPanel({ getGraph, onApplyGraph, onUndo, canUndo, onClose }: Props) {
+export default function AiChatPanel({ getGraph, onApplyGraph, onUndo, canUndo, onClose, readOnly = false }: Props) {
   const [serverEnabled, setServerEnabled] = useState<boolean | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState("");
@@ -127,6 +129,7 @@ export default function AiChatPanel({ getGraph, onApplyGraph, onUndo, canUndo, o
       );
       return;
     }
+    if (readOnly) return;
     onApplyGraph(result.graph);
     setItems((cur) => cur.map((it, i) => (i === index ? { ...it, applied: true } : it)));
   }

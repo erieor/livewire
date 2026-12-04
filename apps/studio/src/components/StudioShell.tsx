@@ -26,7 +26,10 @@ import {
   getDocument,
   publishGraph,
   getRuntimeUrl,
+  getDocAccess,
+  type DocAccess,
 } from "@/lib/api";
+import { editLockFromAccess } from "@/lib/editLock";
 import { useCollabProvider } from "@/lib/useCollabProvider";
 import { useCollabCanvas } from "@/lib/useCollabCanvas";
 
@@ -76,6 +79,32 @@ export default function StudioShell() {
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
+
+  // Viewer lock. The role comes only from GET /documents/:id/access (the runtime).
+  // Refetched when a document is opened and when the tab regains focus, so an
+  // upgrade or downgrade of the signed-in role takes effect without a reload.
+  const [access, setAccess] = useState<DocAccess | null>(null);
+  const { locked, reason: lockReason } = editLockFromAccess(docId !== null, access);
+  const lockedRef = useRef(false);
+  lockedRef.current = locked;
+  useEffect(() => {
+    if (!docId) {
+      setAccess(null);
+      return;
+    }
+    let alive = true;
+    const refresh = () => {
+      getDocAccess(docId)
+        .then((a) => { if (alive) setAccess(a); })
+        .catch(() => { /* unknown: server still enforces */ });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [docId]);
 
   // AI chat (optional, key-gated). Off by default; nothing here runs unless opened.
   const [showAi, setShowAi] = useState(false);
@@ -129,6 +158,7 @@ export default function StudioShell() {
   // After nodes change, push to Yjs
   const handleNodesChange = useCallback(
     (changes: Parameters<typeof onNodesChange>[0]) => {
+      if (lockedRef.current) return;
       onNodesChange(changes);
     },
     [onNodesChange]
@@ -137,6 +167,7 @@ export default function StudioShell() {
   // After edges change, push to Yjs
   const handleEdgesChange = useCallback(
     (changes: Parameters<typeof onEdgesChange>[0]) => {
+      if (lockedRef.current) return;
       onEdgesChange(changes);
     },
     [onEdgesChange]
@@ -144,11 +175,13 @@ export default function StudioShell() {
 
   // Sync to Yjs whenever nodes/edges change (local changes)
   useEffect(() => {
+    if (lockedRef.current) return; // viewers never push local state into the room
     onNodesChangeSynced(nodes);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodes, onNodesChangeSynced]);
 
   useEffect(() => {
+    if (lockedRef.current) return;
     onEdgesChangeSynced(edges);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edges, onEdgesChangeSynced]);
@@ -164,6 +197,7 @@ export default function StudioShell() {
 
   const applyAiGraph = useCallback(
     (graph: GraphIR) => {
+      if (lockedRef.current) return;
       const prev = latest.current;
       setAiUndo({ nodes: prev.nodes, edges: prev.edges });
       const next = graphToCanvas(graph, prev.nodes);
@@ -177,6 +211,7 @@ export default function StudioShell() {
 
   const handleImportGraph = useCallback(
     (graph: GraphIR, importedPayload?: unknown) => {
+      if (lockedRef.current) return;
       const prev = latest.current;
       setAiUndo({ nodes: prev.nodes, edges: prev.edges });
       const next = graphToCanvas(graph, []);
@@ -190,7 +225,7 @@ export default function StudioShell() {
   );
 
   const undoAiGraph = useCallback(() => {
-    if (!aiUndo) return;
+    if (!aiUndo || lockedRef.current) return;
     setNodes(aiUndo.nodes);
     setEdges(aiUndo.edges);
     setAiUndo(null);
@@ -207,6 +242,7 @@ export default function StudioShell() {
 
   const onConnect = useCallback(
     (connection: Connection) =>
+      !lockedRef.current &&
       setEdges((eds) =>
         addEdge({ ...connection, type: "livewireEdge", data: {} }, eds)
       ),
@@ -230,6 +266,7 @@ export default function StudioShell() {
 
   const handleEdgeWhen = useCallback(
     (edgeId: string, when: string) => {
+      if (lockedRef.current) return;
       setEdges((es) =>
         es.map((e) =>
           e.id === edgeId
@@ -247,6 +284,7 @@ export default function StudioShell() {
 
   const handleAddNode = useCallback(
     (nodeType: string) => {
+      if (lockedRef.current) return;
       const id = `${nodeType}-${++nodeCounter.current}`;
       const entry = CATALOG_BY_TYPE[nodeType];
       const config = JSON.parse(JSON.stringify(entry?.defaults ?? { label: nodeType })) as Record<string, unknown>;
@@ -268,6 +306,7 @@ export default function StudioShell() {
 
   const handleUpdateConfig = useCallback(
     (nodeId: string, config: Record<string, unknown>) => {
+      if (lockedRef.current) return;
       setNodes((ns) =>
         ns.map((n) =>
           n.id === nodeId
@@ -405,6 +444,11 @@ export default function StudioShell() {
   // ---------------------------------------------------------------------------
 
   const handlePlay = useCallback(async () => {
+    // Viewers cannot run (the runtime requires write). Fail closed.
+    if (lockedRef.current) {
+      setError("Read-only: viewers cannot run this document.");
+      return;
+    }
     // Reset first
     resetOverlay();
     setEvents([]);
@@ -484,6 +528,10 @@ export default function StudioShell() {
 
   const handleRerun = useCallback(async () => {
     if (!runId) return;
+    if (lockedRef.current) {
+      setError("Read-only: viewers cannot run this document.");
+      return;
+    }
     setError(null);
     try {
       const res = await fetch(`${RUNTIME_URL}/runs/${runId}/rerun`, { method: "POST" });
@@ -505,6 +553,7 @@ export default function StudioShell() {
 
   const handleSave = useCallback(
     async (name: string) => {
+      if (lockedRef.current) throw new Error("Read-only: viewers cannot save this document.");
       let currentNodes: Node[] = [];
       let currentEdges: Edge[] = [];
       setNodes((ns) => { currentNodes = ns; return ns; });
@@ -582,6 +631,7 @@ export default function StudioShell() {
 
   const handlePublish = useCallback(
     async (name: string): Promise<{ slug: string; url: string }> => {
+      if (lockedRef.current) throw new Error("Read-only: viewers cannot publish this document.");
       let currentNodes: Node[] = [];
       let currentEdges: Edge[] = [];
       setNodes((ns) => { currentNodes = ns; return ns; });
@@ -636,18 +686,27 @@ export default function StudioShell() {
         onRerun={() => void handleRerun()}
         graphKind={graphKind}
         onGraphKindChange={setGraphKind}
+        readOnly={locked}
+        readOnlyReason={lockReason}
       />
+      {locked && (
+        <div data-testid="viewer-lock-banner" className="px-4 py-1 text-xs bg-amber-950 text-amber-300 border-b border-amber-800 shrink-0">
+          {lockReason} You can inspect nodes and pan or zoom, but edits, Play, Save, Publish and Import are disabled.
+        </div>
+      )}
 
       {/* Main area */}
       <div className="flex flex-1 min-h-0">
         {/* Left palette */}
-        <NodePalette onAddNode={handleAddNode} />
+        <NodePalette onAddNode={handleAddNode} readOnly={locked} />
 
         {/* Canvas + bottom panels */}
         <div className="flex flex-col flex-1 min-w-0">
           {/* Canvas */}
           <div
             className="flex-1 min-h-0 relative"
+            data-testid="canvas-wrapper"
+            data-readonly={locked ? "true" : "false"}
             ref={canvasRef}
             onMouseMove={handleCanvasMouseMove}
           >
@@ -663,6 +722,7 @@ export default function StudioShell() {
               nodeOverlays={nodeOverlays}
               edgeOverlays={edgeOverlays}
               runActive={runActive}
+              readOnly={locked}
             />
             {/* Collab peer cursors */}
             <CollabCursors
@@ -672,7 +732,7 @@ export default function StudioShell() {
           </div>
 
           {/* Param controls (slider / switch / text nodes) */}
-          <ParamBar nodes={nodes} onChange={handleUpdateConfig} />
+          <ParamBar nodes={nodes} onChange={handleUpdateConfig} readOnly={locked} />
 
           {/* Payload editor */}
           <PayloadEditor
@@ -690,10 +750,11 @@ export default function StudioShell() {
           node={selectedNode}
           onClose={() => setSelectedNodeId(null)}
           onUpdateConfig={handleUpdateConfig}
+          readOnly={locked}
         />
 
         {selectedEdge && (
-          <EdgePanel edge={selectedEdge} onChange={handleEdgeWhen} onClose={() => setSelectedEdgeId(null)} />
+          <EdgePanel edge={selectedEdge} onChange={handleEdgeWhen} onClose={() => setSelectedEdgeId(null)} readOnly={locked} />
         )}
 
         {showAi && (
@@ -701,7 +762,8 @@ export default function StudioShell() {
             getGraph={getAiGraph}
             onApplyGraph={applyAiGraph}
             onUndo={undoAiGraph}
-            canUndo={aiUndo !== null}
+            canUndo={aiUndo !== null && !locked}
+            readOnly={locked}
             onClose={() => setShowAi(false)}
           />
         )}

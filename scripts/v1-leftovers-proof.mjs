@@ -288,6 +288,16 @@ async function authOn() {
   check("owner invites editor", (await call("POST", `/documents/${unownedDocId}/collaborators`, { login: otherLogin, role: "editor" }, owner)).status === 201);
   check("owner invites viewer", (await call("POST", `/documents/${unownedDocId}/collaborators`, { login: "carol", role: "viewer" }, owner)).status === 201);
 
+  // studio viewer lock fed by the real runtime access payloads (SR-8)
+  const lockOf = (await import(join(ROOT, "apps/studio/src/lib/editLock.ts"))).editLockFromAccess;
+  const aV = (await call("GET", `/documents/${unownedDocId}/access`, undefined, carol)).json;
+  const aE = (await call("GET", `/documents/${unownedDocId}/access`, undefined, other)).json;
+  const aO = (await call("GET", `/documents/${unownedDocId}/access`, undefined, owner)).json;
+  check("access payload: viewer is role viewer, canWrite false", aV?.role === "viewer" && aV?.canWrite === false);
+  check("studio lock: viewer locked, editor and owner not", lockOf(true, aV).locked === true && lockOf(true, aE).locked === false && lockOf(true, aO).locked === false);
+  check("viewer cannot Play on the document (server 403)", (await call("POST", "/runs", { graph: simple(), payload: {}, docId: unownedDocId }, carol)).status === 403);
+  check("viewer cannot save the document (server 403)", (await call("PUT", `/documents/${unownedDocId}`, { name: "x", graph: simple(), params: {} }, carol)).status === 403);
+
   // sync with real runtime role lookups
   const room = `doc:${unownedDocId}`;
   const co = yclient(room, owner), ce = yclient(room, other), cv = yclient(room, carol);

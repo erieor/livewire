@@ -10,6 +10,11 @@
  *   2. the file named by LIVEWIRE_MASTER_KEY_FILE (dev only; keep it gitignored)
  * If neither yields a key of at least 32 characters, the feature is OFF.
  *
+ * Rotation (operator only): the previous key comes from LIVEWIRE_PREVIOUS_MASTER_KEY
+ * or the file named by LIVEWIRE_PREVIOUS_MASTER_KEY_FILE. It is used only to
+ * decrypt rows that are not yet under the current key. It never enables the
+ * feature on its own.
+ *
  * Stored format: v1.<salt>.<iv>.<tag>.<ciphertext>  (base64url parts)
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "crypto";
@@ -23,25 +28,37 @@ export interface SecretsStatus {
   reason?: string;
 }
 
-export function readMasterKey(env: NodeJS.ProcessEnv = process.env): { key: string | null; reason?: string } {
-  let key = (env["LIVEWIRE_MASTER_KEY"] ?? "").trim();
-  let source = "LIVEWIRE_MASTER_KEY";
+function readKeyFrom(
+  env: NodeJS.ProcessEnv,
+  names: { direct: string; file: string }
+): { key: string | null; reason?: string } {
+  let key = (env[names.direct] ?? "").trim();
+  let source = names.direct;
   if (!key) {
-    const file = (env["LIVEWIRE_MASTER_KEY_FILE"] ?? "").trim();
+    const file = (env[names.file] ?? "").trim();
     if (file) {
-      source = "LIVEWIRE_MASTER_KEY_FILE";
+      source = names.file;
       try {
         key = readFileSync(file, "utf8").trim();
       } catch {
-        return { key: null, reason: "LIVEWIRE_MASTER_KEY_FILE is set but unreadable" };
+        return { key: null, reason: `${names.file} is set but unreadable` };
       }
     }
   }
-  if (!key) return { key: null, reason: "LIVEWIRE_MASTER_KEY is not set" };
+  if (!key) return { key: null, reason: `${names.direct} is not set` };
   if (key.length < MIN_KEY_LENGTH) {
     return { key: null, reason: `${source} must be at least ${MIN_KEY_LENGTH} characters` };
   }
   return { key };
+}
+
+export function readMasterKey(env: NodeJS.ProcessEnv = process.env): { key: string | null; reason?: string } {
+  return readKeyFrom(env, { direct: "LIVEWIRE_MASTER_KEY", file: "LIVEWIRE_MASTER_KEY_FILE" });
+}
+
+/** Previous key for rotation. Null when unset or too short. */
+export function readPreviousMasterKey(env: NodeJS.ProcessEnv = process.env): { key: string | null; reason?: string } {
+  return readKeyFrom(env, { direct: "LIVEWIRE_PREVIOUS_MASTER_KEY", file: "LIVEWIRE_PREVIOUS_MASTER_KEY_FILE" });
 }
 
 export function secretsStatus(env: NodeJS.ProcessEnv = process.env): SecretsStatus {

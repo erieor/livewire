@@ -7,4 +7,4 @@
 - [x] SR-5: Fix concurrent first-join room race
 - [x] SR-6: Proof `scripts/v1-leftovers-proof.mjs` (auth off: two real clients; auth on: fake users, signed test tokens, throwaway processes)
 - [ ] SR-7: Live proof with a real GitHub OAuth App and two accounts (needs the maintainer's credentials)
-- [ ] SR-8: Studio hides/locks editing controls for viewers (server already rejects their writes)
+- [x] SR-8: Studio locks editing controls for viewers (server already rejects their writes). Proofs: `scripts/studio-viewer-lock-proof.mjs` (helper + wiring), `scripts/v1-leftovers-proof.mjs` (real viewer access payload, Play/save 403)

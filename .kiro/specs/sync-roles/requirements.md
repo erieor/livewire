@@ -23,3 +23,6 @@ While auth is on, each socket re-checks its role every `SYNC_ROLE_RECHECK_MS` (d
 
 ### REQ-SR6: Proof
 Auth-off: two real `y-websocket` clients on a saved document exchange updates without tokens. Auth-on: unit tests with fake users and signed test tokens plus a throwaway sync + runtime with fake `AUTH_*` values. No live OAuth.
+
+### REQ-SR8: Studio viewer lock
+While auth is on and the open document's access reports `viewer` (`canWrite:false`), the studio canvas is read-only and mutating controls (palette, Save, Publish, Import, Play, Rerun, node/edge config, ParamBar, AI patch apply, secrets and invite forms, Restore) are disabled; pan, zoom, inspect, Open and History stay. With auth off, for owner/editor, or with no document open, nothing is locked. The role comes only from `GET /documents/:id/access`. Access is re-fetched on open and on window focus. Play is never enabled for a viewer.

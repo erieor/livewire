@@ -1,5 +1,6 @@
 "use client";
 
+import { editLockFromAccess } from "@/lib/editLock";
 import { useCallback, useEffect, useState } from "react";
 import {
   getSecretsStatus,
@@ -72,8 +73,12 @@ export default function DocumentPanelModal({ docId, onRestored, onClose }: Props
     void loadAll();
   }, [loadAll]);
 
+  const lock = editLockFromAccess(true, authOn ? access : null);
+  const readOnly = lock.locked;
+
   const invite = () =>
     run(async () => {
+      if (readOnly) return;
       const v = who.trim().replace(/^@/, "");
       if (!v) return;
       await inviteCollaborator(docId, /^\d+$/.test(v) ? { githubId: v } : { login: v }, role);
@@ -104,6 +109,8 @@ export default function DocumentPanelModal({ docId, onRestored, onClose }: Props
                 {i > 0 && (
                   <button
                     className={btn}
+                    disabled={readOnly}
+                    data-testid="btn-restore"
                     onClick={() =>
                       run(async () => {
                         await restoreRevision(docId, r.id);
@@ -137,6 +144,7 @@ export default function DocumentPanelModal({ docId, onRestored, onClose }: Props
 
         <section>
           <h3 className="text-zinc-300 text-sm font-medium mb-2">Secrets</h3>
+          {readOnly && <p className="text-amber-400 text-xs mb-2" data-testid="doc-readonly-note">{lock.reason} Secrets and invites are disabled.</p>}
           {secretsOn === null ? (
             <p className="text-zinc-500 text-xs">Checking…</p>
           ) : !secretsOn.enabled ? (
@@ -152,18 +160,18 @@ export default function DocumentPanelModal({ docId, onRestored, onClose }: Props
                 {names.map((n) => (
                   <li key={n.name} className="flex justify-between text-xs text-zinc-400">
                     <span>{n.name}</span>
-                    <button className={btn} onClick={() => run(async () => { await removeSecret(docId, n.name); setNames(await listSecretNames(docId)); })}>
+                    <button className={btn} disabled={readOnly} onClick={() => run(async () => { await removeSecret(docId, n.name); setNames(await listSecretNames(docId)); })}>
                       Delete
                     </button>
                   </li>
                 ))}
               </ul>
               <div className="flex gap-2">
-                <input className={input} placeholder="NAME" value={sName} onChange={(e) => setSName(e.target.value)} />
-                <input className={`${input} flex-1`} type="password" autoComplete="off" placeholder="value" value={sValue} onChange={(e) => setSValue(e.target.value)} />
+                <input className={input} disabled={readOnly} data-testid="secret-name" placeholder="NAME" value={sName} onChange={(e) => setSName(e.target.value)} />
+                <input className={`${input} flex-1`} disabled={readOnly} type="password" autoComplete="off" placeholder="value" value={sValue} onChange={(e) => setSValue(e.target.value)} />
                 <button
                   className={btn}
-                  disabled={!sName || !sValue}
+                  disabled={readOnly || !sName || !sValue}
                   onClick={() => run(async () => { await putSecret(docId, sName, sValue); setSName(""); setSValue(""); setNames(await listSecretNames(docId)); })}
                 >
                   Save
@@ -187,19 +195,19 @@ export default function DocumentPanelModal({ docId, onRestored, onClose }: Props
                 {collabs.map((c) => (
                   <li key={c.principal} className="flex justify-between text-xs text-zinc-400">
                     <span>{c.principal.replace(/^login:/, "@").replace(/^id:/, "GitHub id ")} · {c.role}</span>
-                    <button className={btn} onClick={() => run(async () => { await removeCollaborator(docId, c.principal); setCollabs(await listCollaborators(docId)); })}>
+                    <button className={btn} disabled={readOnly} onClick={() => run(async () => { await removeCollaborator(docId, c.principal); setCollabs(await listCollaborators(docId)); })}>
                       Remove
                     </button>
                   </li>
                 ))}
               </ul>
               <div className="flex gap-2">
-                <input className={`${input} flex-1`} placeholder="GitHub login or id" value={who} onChange={(e) => setWho(e.target.value)} />
-                <select className={input} value={role} onChange={(e) => setRole(e.target.value as "editor" | "viewer")}>
+                <input className={`${input} flex-1`} disabled={readOnly} placeholder="GitHub login or id" value={who} onChange={(e) => setWho(e.target.value)} />
+                <select className={input} disabled={readOnly} value={role} onChange={(e) => setRole(e.target.value as "editor" | "viewer")}>
                   <option value="editor">editor</option>
                   <option value="viewer">viewer</option>
                 </select>
-                <button className={btn} disabled={!who.trim()} onClick={() => void invite()}>Invite</button>
+                <button className={btn} disabled={readOnly || !who.trim()} onClick={() => void invite()}>Invite</button>
               </div>
             </>
           )}

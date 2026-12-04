@@ -14,8 +14,29 @@ Owners and collaborators live in the runtime database (`documents.owner_id`, `do
 y-websocket messages are `[type, ...]`. Type `0` (sync) has a subtype: `0` step 1 (state vector request, read), `1` step 2 and `2` update (both change the document). Type `1` is awareness. For a read-only socket, sync subtypes other than `0` are dropped before `readSyncMessage`. Unparseable messages are treated as writes.
 
 ## Limits
-- The viewer's own local Y.Doc can still change in its browser; those edits are never accepted by the server. The studio does not yet disable editing controls for viewers.
+- The studio locks the canvas and mutating controls for a viewer (see "Studio viewer lock" below). The lock is a convenience; the server remains the authority and still drops viewer writes. A viewer who bypasses the UI (devtools) can change their own local Y.Doc, and those edits are never accepted by the server.
+- Signed-in GitHub login and the unpacked Chrome extension were not driven live; the lock is proven with real access payloads and code-level checks, not a browser OAuth session.
 - Awareness from viewers is relayed (cursors are not document data).
 
 ## Also fixed
 `getOrCreateRoom` awaited the SQLite load before registering the room, so two clients joining a fresh room at the same moment could each get a separate in-memory room. Loads are now shared through a pending-promise map.
+
+## Studio viewer lock (SR-8)
+
+Role source: only `GET /documents/:id/access` (`getDocAccess`). `apps/studio/src/lib/editLock.ts` maps `{ enabled, role, canWrite }` to `{ locked, reason }`:
+
+| State | Locked |
+|---|---|
+| No document open | no |
+| Access not loaded / request failed | no (server still enforces) |
+| Auth off (`enabled:false`, `canWrite:true`) | no |
+| owner / editor | no |
+| viewer, or `canWrite:false` with auth on | yes |
+
+`StudioShell` fetches access when `docId` changes and on window focus, so an upgrade unlocks and a downgrade locks without reload. `DocumentPanelModal` applies the same helper to its own access result.
+
+When locked:
+- `LivewireCanvas readOnly`: no drag, connect, change handlers, or delete key (`deleteKeyCode={null}`). Pan, zoom and click-to-inspect remain.
+- Disabled: node palette, toolbar Save / Publish / Import / Play / Rerun, node config panel (disabled fieldset), edge guard editor, ParamBar controls, AI patch apply/undo, History Restore, Secrets add/delete, collaborator invite/remove. Open and the History panel stay usable for inspection.
+- Handlers (`handleNodesChange`, `handleEdgesChange`, `onConnect`, `handleAddNode`, `handleUpdateConfig`, `handleEdgeWhen`, AI apply/undo, import, save, publish, `handlePlay`, `handleRerun`) check a ref and return without acting, so invoking them still fails closed. The viewer's local state is not pushed into the Yjs room. Play stays a write action on the server (`guardDoc(..., "write")`); there is no viewer-can-play path.
+- Test ids: `toolbar`, `canvas-wrapper` and `livewire-canvas` (both carry `data-readonly="true|false"`), `viewer-lock-banner`, `btn-save`, `btn-publish`, `btn-import`, `btn-play`, `node-palette`, `param-bar`, `node-config-panel`, `doc-readonly-note`.

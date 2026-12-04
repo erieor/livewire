@@ -33,6 +33,9 @@ interface ToolbarProps {
   onRerun?: () => void;
   graphKind?: "dag" | "state_machine";
   onGraphKindChange?: (k: "dag" | "state_machine") => void;
+  /** Viewer lock: Save, Publish, Import, Play and Rerun are disabled. */
+  readOnly?: boolean;
+  readOnlyReason?: string;
 }
 
 export default function Toolbar({
@@ -60,6 +63,8 @@ export default function Toolbar({
   onRerun,
   graphKind = "dag",
   onGraphKindChange,
+  readOnly = false,
+  readOnlyReason = "",
 }: ToolbarProps) {
   const isRunning = runStatus === "starting" || runStatus === "running" || runStatus === "paused";
   const isPaused = runStatus === "paused";
@@ -81,7 +86,7 @@ export default function Toolbar({
       : "Sandbox: —";
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2 border-b border-[#2a2d3a] bg-[#0d1117] shrink-0">
+    <div data-testid="toolbar" data-readonly={readOnly ? "true" : "false"} className="flex items-center gap-2 px-4 py-2 border-b border-[#2a2d3a] bg-[#0d1117] shrink-0">
       {/* Logo */}
       <div className="flex items-center gap-2 mr-2">
         <span className="text-orange-400 font-bold text-lg tracking-tight">⚡ Livewire</span>
@@ -139,7 +144,9 @@ export default function Toolbar({
       {onImport && (
         <button
           onClick={onImport}
-          title="Import a HAR, OpenAPI 3 file, or Livewire graph JSON"
+          disabled={readOnly}
+          data-testid="btn-import"
+          title={readOnly ? readOnlyReason : "Import a HAR, OpenAPI 3 file, or Livewire graph JSON"}
           className="text-zinc-400 hover:text-zinc-200 text-xs px-3 py-1.5 rounded
                      border border-zinc-700 hover:border-zinc-500 transition-colors"
         >
@@ -151,6 +158,9 @@ export default function Toolbar({
       {onSave && (
         <button
           onClick={onSave}
+          disabled={readOnly}
+          data-testid="btn-save"
+          title={readOnly ? readOnlyReason : undefined}
           className="text-zinc-400 hover:text-zinc-200 text-xs px-3 py-1.5 rounded
                      border border-zinc-700 hover:border-zinc-500 transition-colors"
         >
@@ -176,6 +186,9 @@ export default function Toolbar({
       {onPublish && (
         <button
           onClick={onPublish}
+          disabled={readOnly}
+          data-testid="btn-publish"
+          title={readOnly ? readOnlyReason : undefined}
           className="text-violet-400 hover:text-violet-200 text-xs px-3 py-1.5 rounded
                      border border-violet-800 hover:border-violet-600 transition-colors"
         >
@@ -187,8 +200,10 @@ export default function Toolbar({
 
       {/* Play button */}
       <button
-        onClick={onPlay}
-        disabled={isRunning}
+        onClick={() => { if (!readOnly) onPlay(); }}
+        disabled={isRunning || readOnly}
+        data-testid="btn-play"
+        title={readOnly ? readOnlyReason : undefined}
         className={`
           flex items-center gap-1.5 px-4 py-1.5 rounded font-semibold text-sm
           transition-colors disabled:opacity-50 disabled:cursor-not-allowed
@@ -233,7 +248,8 @@ export default function Toolbar({
       {/* Rerun from failure */}
       {!isRunning && runStatus === "error" && failedNodeId && onRerun && (
         <button
-          onClick={onRerun}
+          onClick={() => { if (!readOnly) onRerun(); }}
+          disabled={readOnly}
           data-testid="btn-rerun"
           title={`Start a new run from node "${failedNodeId}" with the input it received`}
           className={`${btn} border-red-700 text-red-200 hover:border-red-400`}

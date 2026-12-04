@@ -6,10 +6,11 @@ interface EdgePanelProps {
   edge: Edge;
   onChange: (edgeId: string, when: string) => void;
   onClose: () => void;
+  readOnly?: boolean;
 }
 
 /** Edits an edge's guard (`when`). Branch: first truthy wins. State machine: guarded transition. */
-export default function EdgePanel({ edge, onChange, onClose }: EdgePanelProps) {
+export default function EdgePanel({ edge, onChange, onClose, readOnly = false }: EdgePanelProps) {
   const when = String((edge.data as Record<string, unknown> | undefined)?.["when"] ?? "");
   return (
     <div className="w-72 bg-[#1a1d27] border-l border-[#2a2d3a] flex flex-col shrink-0" data-testid="edge-panel">
@@ -32,7 +33,9 @@ export default function EdgePanel({ edge, onChange, onClose }: EdgePanelProps) {
           placeholder={'payload.kind === "ok"'}
           value={when}
           spellCheck={false}
-          onChange={(e) => onChange(edge.id, e.target.value)}
+          readOnly={readOnly}
+          disabled={readOnly}
+          onChange={(e) => { if (!readOnly) onChange(edge.id, e.target.value); }}
         />
         <div className="text-[10px] text-zinc-600 leading-snug">
           JS expression. Variables: payload, output, params, hops, state. Empty = always taken (fallback).

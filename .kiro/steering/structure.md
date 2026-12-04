@@ -38,7 +38,8 @@ livewire/
 │   │   ├── src/index.ts        # Entry point, route registration
 │   │   ├── src/routes/         # /runs, /documents (+revisions), /publish, /published (+fork), /h/:slug, collaborators, access (+claim), secrets
 │   │   ├── src/auth/           # authz.ts (roles, actor tokens), guard.ts (guardDoc; no-op while auth is off)
-│   │   ├── src/secrets/        # crypto.ts (AES-256-GCM), secretsStore.ts (DB, redaction)
+│   │   ├── src/secrets/        # crypto.ts (AES-256-GCM), secretsStore.ts (DB, redaction, rotation)
+│   │   ├── src/cli/            # rotateSecrets.ts (operator master-key rotation)
 │   │   ├── src/executor/       # executor (DAG tokens + state machine), nodeHandlers, ssrf, control, resume, params, templating
 │   │   ├── src/store/          # run store + docState (per-document KV/table rows) + revisions
 │   │   └── src/db/             # libsql client, migrations
